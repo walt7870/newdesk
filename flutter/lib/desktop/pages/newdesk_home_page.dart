@@ -56,7 +56,22 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
   String _peerId = '';
   PeerTabIndex _peerTab = PeerTabIndex.group;
 
-  String _myId = '';
+  /// This machine's ID, kept current by DesktopHomePage's fetchID timer.
+  String get _myId {
+    final text = gFFI.serverModel.serverId.text.replaceAll(' ', '');
+    // Placeholder ("Generating ...") while the ID is not ready.
+    return RegExp(r'^[0-9A-Za-z_\-]+$').hasMatch(text) ? text : '';
+  }
+
+  // Auto-selection is pinned once, so the device under the cursor does not
+  // change when online states arrive and the list re-sorts.
+  DateTime? _autoListSince;
+
+  // After login this machine may join the account a moment later; re-pull a
+  // few times until it shows up.
+  int _repullCount = 0;
+  DateTime _lastRepull = DateTime.fromMillisecondsSinceEpoch(0);
+  static const _maxRepull = 5;
   String _apiServer = '';
   String _version = '';
   List<String> _favIds = [];
@@ -85,6 +100,7 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
       gFFI.serverModel,
     ]);
     _models.addListener(_onModelChanged);
+    gFFI.favoritePeersModel.addListener(_reloadFavIds);
     final user = gFFI.userModel;
     final group = gFFI.groupModel;
     _subs.addAll([
@@ -100,26 +116,24 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     bind.mainLoadRecentPeers();
     _reloadFavIds();
     () async {
-      final id = await bind.mainGetMyId();
       final api = await bind.mainGetApiServer();
       final version = await bind.mainGetVersion();
       final pub = await bind.mainIsUsingPublicServer();
       if (!mounted) return;
       setState(() {
-        _myId = id;
         _apiServer = api.trim();
         _version = version;
         _usingPublicServer = pub;
       });
     }();
-    _onlineTimer =
-        Timer.periodic(const Duration(seconds: 1), (_) => _tickOnlines());
+    _onlineTimer = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
   }
 
   @override
   void dispose() {
     windowManager.removeListener(this);
     _models.removeListener(_onModelChanged);
+    gFFI.favoritePeersModel.removeListener(_reloadFavIds);
     for (final s in _subs) {
       s.cancel();
     }
@@ -147,6 +161,8 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
         // Logged in: auto-select a device once the list arrives.
         _peerId = '';
       }
+      _repullCount = 0;
+      _autoListSince = null;
     });
   }
 
@@ -213,6 +229,35 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     return ids;
   }
 
+  void _tick() {
+    _tickOnlines();
+    _tickRepull();
+    if (_view == NdView.auto && _autoListSince != null) {
+      // Re-run build so the pending auto-selection can be pinned.
+      setState(() {});
+    }
+  }
+
+  void _tickRepull() {
+    final user = gFFI.userModel;
+    final group = gFFI.groupModel;
+    if (!user.isLogin || !_showDevices) return;
+    if (!group.initialized || group.groupLoading.value) return;
+    if (user.networkError.value.isNotEmpty) return;
+    if (group.groupLoadError.value.isNotEmpty) return;
+    final myId = _myId;
+    if (myId.isEmpty || _repullCount >= _maxRepull) return;
+    if (group.peers.any((e) => e.id == myId)) {
+      _repullCount = _maxRepull;
+      return;
+    }
+    final now = DateTime.now();
+    if (now.difference(_lastRepull) < const Duration(seconds: 3)) return;
+    _lastRepull = now;
+    _repullCount++;
+    group.pull(force: true, quiet: true);
+  }
+
   void _tickOnlines() {
     final ids = _onlineQueryIds();
     if (ids.isEmpty) return;
@@ -220,8 +265,8 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     final changed = !setEquals(ids, _lastOnlineIds);
     final interval = Duration(seconds: _usingPublicServer ? 20 : 6);
     if (!changed) {
-      // Keep querying a private server; pause a public one when inactive.
-      if (!_windowActive && _usingPublicServer) return;
+      // Pause while the window is not focused, as _PeersView does.
+      if (!_windowActive) return;
       if (now.difference(_lastOnlineQuery) < interval) return;
     }
     bind.queryOnlines(ids: ids.toList(growable: false));
@@ -299,6 +344,27 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     return others.firstWhereOrNull((e) => e.online) ??
         others.firstOrNull ??
         peers.firstOrNull;
+  }
+
+  void _maybePinAuto(List<Peer> peers, Peer? peer) {
+    if (peer == null) {
+      _autoListSince = null;
+      return;
+    }
+    _autoListSince ??= DateTime.now();
+    final settled = peers.any((e) => e.online) ||
+        DateTime.now().difference(_autoListSince!) > const Duration(seconds: 3);
+    if (!settled) return;
+    final id = peer.id;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _view != NdView.auto) return;
+      setState(() {
+        _view = NdView.device;
+        _peerId = id;
+        _peerTab = PeerTabIndex.group;
+        _autoListSince = null;
+      });
+    });
   }
 
   void _select(NdView view, {Peer? peer, PeerTabIndex? tab}) {
@@ -392,8 +458,6 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
       items: items,
       elevation: 8,
     );
-    // Favorites may have changed from the menu.
-    _reloadFavIds();
   }
 
   void _openWebConsole() {
@@ -435,6 +499,7 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
         peer = _autoPeer(groupPeers);
         peerTab = PeerTabIndex.group;
         effective = peer != null ? NdView.device : NdView.allDevices;
+        _maybePinAuto(groupPeers, peer);
       } else {
         effective = NdView.assist;
       }
@@ -678,8 +743,7 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     final user = gFFI.userModel;
     final isLogin = user.isLogin;
     final name = isLogin ? user.displayNameOrUserName : '';
-    final op = bind.mainGetLocalOption(key: NewDeskOidcLogin.kLoginOpOption);
-    final method = op.isEmpty ? '统一登录' : '统一登录 · $op';
+    const method = '统一登录';
     PopupMenuItem<String> item(String value, IconData icon, String text,
             {Color? color}) =>
         PopupMenuItem<String>(

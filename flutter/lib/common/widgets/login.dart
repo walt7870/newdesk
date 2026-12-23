@@ -1175,14 +1175,9 @@ class NewDeskOidcLogin extends ChangeNotifier {
   NewDeskOidcLogin._();
   static final NewDeskOidcLogin instance = NewDeskOidcLogin._();
 
-  static const kLoginOpOption = 'newdesk-login-op';
-
   NewDeskLoginPhase phase = NewDeskLoginPhase.idle;
   String url = '';
   String error = '';
-
-  /// The OIDC provider label of the current attempt.
-  String opLabel = '';
 
   _OidcAuthController? _auth;
   String _op = '';
@@ -1243,7 +1238,6 @@ class NewDeskOidcLogin extends ChangeNotifier {
       return;
     }
     _op = names.first;
-    opLabel = _oidcProviderBranding(_op).label;
     final previous = _auth;
     _auth = null;
     await previous?.close();
@@ -1334,12 +1328,10 @@ class NewDeskOidcLogin extends ChangeNotifier {
     }
     if (attempt != _attempt) return;
     if (gFFI.userModel.isLogin) {
-      await bind.mainSetLocalOption(key: kLoginOpOption, value: opLabel);
       _set(() => phase = NewDeskLoginPhase.idle);
       await UserModel.updateOtherModels();
     } else if (bind.mainGetLocalOption(key: 'access_token').isNotEmpty) {
       // The auth body had no user info; fetch it with the stored token.
-      await bind.mainSetLocalOption(key: kLoginOpOption, value: opLabel);
       gFFI.userModel.refreshCurrentUser();
       _set(() => phase = NewDeskLoginPhase.idle);
     } else {
