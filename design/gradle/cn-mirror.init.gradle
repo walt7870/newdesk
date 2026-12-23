@@ -1,0 +1,26 @@
+// NewDesk: 国内网络用阿里云 maven 镜像替换 Google / Maven Central / Gradle 插件仓库。
+// 由 design/build-android.sh 在 NEWDESK_CN_MIRROR=1 时放进独立 GRADLE_USER_HOME 的 init.d。
+def mirrors = [
+    'dl.google.com'          : 'https://maven.aliyun.com/repository/google',
+    'maven.google.com'       : 'https://maven.aliyun.com/repository/google',
+    'repo.maven.apache.org'  : 'https://maven.aliyun.com/repository/central',
+    'repo1.maven.org'        : 'https://maven.aliyun.com/repository/central',
+    'plugins.gradle.org'     : 'https://maven.aliyun.com/repository/gradle-plugin',
+]
+def useMirror = { RepositoryHandler repos ->
+    repos.configureEach { r ->
+        if (r instanceof MavenArtifactRepository) {
+            def u = r.url.toString()
+            def hit = mirrors.find { k, v -> u.contains(k) }
+            if (hit) r.url = hit.value
+        }
+    }
+}
+beforeSettings { s ->
+    useMirror(s.pluginManagement.repositories)
+    useMirror(s.dependencyResolutionManagement.repositories)
+}
+allprojects {
+    useMirror(buildscript.repositories)
+    useMirror(repositories)
+}

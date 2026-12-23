@@ -2574,6 +2574,12 @@ pub fn load_newdesk_config() {
                 defaults.insert(k.to_owned(), v.to_owned());
             }
         }
+        drop(defaults);
+        // 只保留统一登录（OIDC）：登录对话框隐藏账号密码输入（移动端与桌面端共用）。
+        config::BUILTIN_SETTINGS
+            .write()
+            .unwrap()
+            .insert("hide-account-password-login".to_owned(), "Y".to_owned());
     });
 }
 
