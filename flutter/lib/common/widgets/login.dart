@@ -471,7 +471,7 @@ class _WidgetOPState extends State<WidgetOP> {
           op: widget.config.op,
           curOP: widget.curOP,
           icon: widget.config.icon,
-          primaryColor: str2color(widget.config.op, 0x7f),
+          primaryColor: const Color(0xFF0A6CFF), // NewDesk：统一用品牌蓝，不按名称哈希出粉色
           height: 36,
           canStartAuth: widget.canStartAuth,
           onTap: () async {

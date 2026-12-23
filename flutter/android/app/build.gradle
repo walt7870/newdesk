@@ -9,9 +9,16 @@ plugins {
 }
 
 def keystoreProperties = new Properties()
+// NewDesk: signing config comes from android/key.properties, or from the file
+// named by NEWDESK_ANDROID_SIGNING (default ~/.newdesk/android-signing.properties).
+// Neither file is in the repo; see design/build-android.sh.
 def keystorePropertiesFile = rootProject.file('key.properties')
+if (!keystorePropertiesFile.exists()) {
+    keystorePropertiesFile = new File(System.getenv('NEWDESK_ANDROID_SIGNING') ?:
+            "${System.getProperty('user.home')}/.newdesk/android-signing.properties")
+}
 if (keystorePropertiesFile.exists()) {
-    keystoreProperties.load(new FileInputStream(keystorePropertiesFile))
+    keystorePropertiesFile.withInputStream { keystoreProperties.load(it) }
 }
 
 def localProperties = new Properties()
@@ -34,6 +41,13 @@ if (flutterVersionName == null) {
 
 // Add rustls-platform-verifier Android support
 String findRustlsPlatformVerifierMavenDir() {
+    // NewDesk: allow skipping `cargo metadata`, which has to fetch every git
+    // dependency of every platform (e.g. wezterm and its submodules).
+    def overrideDir = System.getenv('RUSTLS_PLATFORM_VERIFIER_MAVEN_DIR')
+    if (overrideDir && new File(overrideDir).exists()) {
+        println("✓ Using rustls-platform-verifier maven repo at: ${overrideDir}")
+        return overrideDir
+    }
     def dependencyText = providers.exec {
         it.workingDir = new File("../..")
         commandLine("cargo", "metadata", "--format-version", "1")
@@ -84,6 +98,8 @@ protobuf {
 android {
     namespace "com.carriez.flutter_hbb"
     compileSdkVersion 36
+    // NewDesk: same NDK as the Rust lib (CI r28c); Flutter 3.44's default 27.0 is not installed locally.
+    ndkVersion "28.2.13676358"
     sourceSets {
         main.java.srcDirs += 'src/main/kotlin'
 
@@ -100,7 +116,7 @@ android {
     defaultConfig {
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId "cn.niuwancheng.newdesk"
-        minSdkVersion 22
+        minSdkVersion flutter.minSdkVersion
         targetSdkVersion 36
         versionCode flutterVersionCode.toInteger()
         versionName flutterVersionName
