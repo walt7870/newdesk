@@ -1145,3 +1145,230 @@ void logOutConfirmDialog() {
     );
   });
 }
+
+// ---------------------------------------------------------------------------
+// NewDesk: inline OIDC login used by the redesigned desktop home page.
+// Reuses [_OidcAuthController] and the same bind calls as the login dialog
+// (mainAccountAuth / mainAccountAuthResult / mainAccountAuthCancel); only the
+// presentation differs, so it lives here to keep access to the private pieces.
+// ---------------------------------------------------------------------------
+
+enum NewDeskLoginPhase {
+  idle,
+
+  /// Querying login options and asking the backend for an auth url.
+  preparing,
+
+  /// Browser opened (or about to), polling for the result.
+  waiting,
+
+  /// Browser confirmed; the client is finishing the login.
+  finishing,
+  failed,
+}
+
+/// Backend OIDC query timeout, see `QUERY_TIMEOUT_SECS` in
+/// `src/hbbs_http/account.rs`.
+const kNewDeskOidcTimeoutMinutes = 3;
+
+class NewDeskOidcLogin extends ChangeNotifier {
+  NewDeskOidcLogin._();
+  static final NewDeskOidcLogin instance = NewDeskOidcLogin._();
+
+  NewDeskLoginPhase phase = NewDeskLoginPhase.idle;
+  String url = '';
+  String error = '';
+
+  _OidcAuthController? _auth;
+  String _op = '';
+  Timer? _timer;
+  bool _querying = false;
+  int _attempt = 0;
+
+  bool get inProgress =>
+      phase == NewDeskLoginPhase.preparing ||
+      phase == NewDeskLoginPhase.waiting ||
+      phase == NewDeskLoginPhase.finishing;
+
+  /// Whether the inline login panel should be shown.
+  bool get active => phase != NewDeskLoginPhase.idle;
+
+  void _set(void Function() f) {
+    f();
+    notifyListeners();
+  }
+
+  void _fail(int attempt, String msg) {
+    if (attempt != _attempt) return;
+    _timer?.cancel();
+    _set(() {
+      phase = NewDeskLoginPhase.failed;
+      error = msg;
+    });
+  }
+
+  Future<void> start() async {
+    if (inProgress) return;
+    final attempt = ++_attempt;
+    _timer?.cancel();
+    _set(() {
+      phase = NewDeskLoginPhase.preparing;
+      url = '';
+      error = '';
+    });
+    List<dynamic> ops;
+    try {
+      ops = await UserModel.queryOidcLoginOptions();
+    } catch (e) {
+      debugPrint('newdesk: queryOidcLoginOptions failed: $e');
+      _fail(
+          attempt,
+          e is RequestException
+              ? '服务器暂时无法提供登录（错误 ${e.statusCode}），请稍后重试'
+              : '连不上服务器，请检查网络后重试');
+      return;
+    }
+    if (attempt != _attempt) return;
+    final names = ops
+        .map((e) => e is Map ? (e['name'] ?? '').toString() : '')
+        .where((e) => e.isNotEmpty)
+        .toList();
+    if (names.isEmpty) {
+      _fail(attempt, '服务器还没有开启统一登录，请联系管理员');
+      return;
+    }
+    _op = names.first;
+    final previous = _auth;
+    _auth = null;
+    await previous?.close();
+    if (attempt != _attempt) return;
+    final auth = _OidcAuthController();
+    _auth = auth;
+    try {
+      final started = await auth.start(_op);
+      if (!started || attempt != _attempt) return;
+    } catch (e) {
+      debugPrint('newdesk: start account auth failed: $e');
+      await auth.close();
+      _fail(attempt, '没能打开登录页，请重试');
+      return;
+    }
+    _set(() => phase = NewDeskLoginPhase.waiting);
+    _timer = Timer.periodic(
+        const Duration(seconds: 1), (_) => unawaited(_poll(attempt, auth)));
+    unawaited(_poll(attempt, auth));
+  }
+
+  Future<void> _poll(int attempt, _OidcAuthController auth) async {
+    if (_querying) return;
+    if (attempt != _attempt) {
+      return;
+    }
+    _querying = true;
+    try {
+      final result = await bind.mainAccountAuthResult();
+      if (attempt != _attempt || result.isEmpty) return;
+      final resultMap = jsonDecode(result);
+      if (resultMap == null) return;
+      final String stateMsg = resultMap['state_msg'] ?? '';
+      final String failedMsg = resultMap['failed_msg'] ?? '';
+      final String? newUrl = resultMap['url'];
+      final bool urlLaunched = (resultMap['url_launched'] as bool?) ?? false;
+      final authBody = resultMap['auth_body'];
+      if (authBody != null) {
+        await _finish(attempt, auth, authBody as Map<String, dynamic>);
+        return;
+      }
+      if (failedMsg.isNotEmpty) {
+        // The backend attempt has ended; nothing to cancel.
+        auth.curOP.value = '';
+        _fail(
+            attempt,
+            failedMsg == 'timeout'
+                ? '等待超过 $kNewDeskOidcTimeoutMinutes 分钟，登录已失效，请重新登录'
+                : '登录没有完成：${translate(failedMsg)}');
+        return;
+      }
+      if (newUrl != null && newUrl.isNotEmpty && newUrl != url) {
+        _set(() => url = newUrl);
+        if (!urlLaunched) {
+          unawaited(openUrl());
+        }
+      }
+      if (stateMsg == _loginAccountAuth &&
+          phase == NewDeskLoginPhase.waiting) {
+        _set(() => phase = NewDeskLoginPhase.finishing);
+      }
+    } catch (e) {
+      debugPrint('newdesk: query account auth failed: $e');
+      if (attempt == _attempt) {
+        _timer?.cancel();
+        try {
+          await auth.cancelCurrent(_op);
+        } catch (_) {}
+        _fail(attempt, '查询登录状态失败，请重试');
+      }
+    } finally {
+      _querying = false;
+    }
+  }
+
+  Future<void> _finish(int attempt, _OidcAuthController auth,
+      Map<String, dynamic> authBody) async {
+    _timer?.cancel();
+    _set(() => phase = NewDeskLoginPhase.finishing);
+    auth.curOP.value = '';
+    await auth.close();
+    if (identical(_auth, auth)) _auth = null;
+    try {
+      // access_token is already stored in the rust side.
+      gFFI.userModel.getLoginResponseFromAuthBody(authBody);
+    } catch (e) {
+      debugPrint('newdesk: failed to parse oidc login body: $e');
+    }
+    if (attempt != _attempt) return;
+    if (gFFI.userModel.isLogin) {
+      _set(() => phase = NewDeskLoginPhase.idle);
+      await UserModel.updateOtherModels();
+    } else if (bind.mainGetLocalOption(key: 'access_token').isNotEmpty) {
+      // The auth body had no user info; fetch it with the stored token.
+      gFFI.userModel.refreshCurrentUser();
+      _set(() => phase = NewDeskLoginPhase.idle);
+    } else {
+      _fail(attempt, '登录结果无法识别，请重试');
+    }
+  }
+
+  Future<void> openUrl() async {
+    if (url.isEmpty) return;
+    try {
+      final launched = await launchUrl(Uri.parse(url),
+          mode: LaunchMode.externalApplication);
+      if (!launched) debugPrint('newdesk: failed to open OIDC url');
+    } catch (e) {
+      debugPrint('newdesk: failed to open OIDC url: $e');
+    }
+  }
+
+  Future<void> copyUrl() async {
+    if (url.isEmpty) return;
+    await Clipboard.setData(ClipboardData(text: url));
+    showToast(translate('Copied'));
+  }
+
+  /// Cancel the current attempt (if any) and go back to idle.
+  Future<void> cancel() async {
+    _attempt++;
+    _timer?.cancel();
+    final auth = _auth;
+    _auth = null;
+    _set(() {
+      phase = NewDeskLoginPhase.idle;
+      url = '';
+      error = '';
+    });
+    await auth?.close();
+  }
+}
+
+const _loginAccountAuth = 'Login account auth';

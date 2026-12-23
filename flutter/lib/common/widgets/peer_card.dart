@@ -1615,3 +1615,29 @@ void connectInPeerTab(BuildContext context, Peer peer, PeerTabIndex tab,
       isTcpTunneling: isTcpTunneling,
       isRDP: isRDP);
 }
+
+/// NewDesk: the existing peer card menu, for the redesigned desktop home page.
+/// Returns the same entries as the peer card of [tab] would show.
+Future<List<mod_menu.PopupMenuEntry<String>>> buildPeerCardMenuEntries(
+    BuildContext context, Peer peer, PeerTabIndex tab,
+    {EdgeInsets? menuPadding}) {
+  final BasePeerCard card;
+  switch (tab) {
+    case PeerTabIndex.recent:
+      card = RecentPeerCard(peer: peer, menuPadding: menuPadding);
+      break;
+    case PeerTabIndex.fav:
+      card = FavoritePeerCard(peer: peer, menuPadding: menuPadding);
+      break;
+    case PeerTabIndex.lan:
+      card = DiscoveredPeerCard(peer: peer, menuPadding: menuPadding);
+      break;
+    case PeerTabIndex.ab:
+      card = AddressBookPeerCard(peer: peer, menuPadding: menuPadding);
+      break;
+    case PeerTabIndex.group:
+      card = MyGroupPeerCard(peer: peer, menuPadding: menuPadding);
+      break;
+  }
+  return card._buildPopupMenuEntry(context);
+}
