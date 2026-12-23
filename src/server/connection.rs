@@ -3206,6 +3206,12 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
+            #[cfg(target_os = "macos")]
+            if self.web_session.is_some() && !crate::platform::macos::is_can_screen_recording(false) {
+                // 没有屏幕录制权限时抓不到画面，直接告诉浏览器原因，别让它干等。
+                self.send_login_error("NEWDESK_NO_SCREEN_RECORDING").await;
+                return false;
+            }
             if self.web_session.is_some() {
                 // 网页会话：desk-hub 已校验设备归属于当前统一登录账号，等同固定密码登录，
                 // 不弹「点击接受」。2FA 与可信设备仍照常走 send_logon_response_and_keep_alive。
