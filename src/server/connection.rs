@@ -251,6 +251,11 @@ async fn wait_for_peer_close(stream: &mut Stream, timeout: Duration) {
     .await;
 }
 
+/// 网页会话能免密登录的范围：只有普通远控（LoginRequest 不带 union）。
+fn web_session_scope_allowed(lr: &LoginRequest) -> bool {
+    lr.union.is_none()
+}
+
 #[cfg(not(any(target_os = "android", target_os = "ios")))]
 fn should_use_terminal_os_login_scope(is_terminal: bool, os_login_username: &str) -> bool {
     cfg!(target_os = "windows") && is_terminal && !os_login_username.trim().is_empty()
@@ -497,6 +502,8 @@ pub struct Connection<'a> {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
     terminal_user_token: Option<TerminalUserToken>,
     terminal_generic_service: Option<Box<GenericService>>,
+    // 经 web_agent 建立的网页会话（desk-hub 担保），见 `ConnectionMeta::web_session`。
+    web_session: Option<super::WebSessionInfo>,
 }
 
 impl ConnInner {
@@ -589,6 +596,7 @@ impl Connection<'_> {
             control_permissions,
             controlled_context,
             is_kcp,
+            web_session,
         } = meta;
         // Android is not supported yet, so we always set control_permissions to None.
         #[cfg(target_os = "android")]
@@ -719,6 +727,7 @@ impl Connection<'_> {
             terminal_generic_service: None,
             conn_audit_primary_auth: ConnAuditPrimaryAuth::None,
             conn_audit_two_factor: ConnAuditTwoFactor::None,
+            web_session,
         };
         let addr = hbb_common::try_into_v4(addr);
         if !conn.on_open(addr).await {
@@ -2996,6 +3005,11 @@ impl Connection<'_> {
 
     async fn handle_login_request_without_validation(&mut self, lr: &LoginRequest) {
         self.lr = lr.clone();
+        // 网页会话的查看者名取 desk-hub 给的统一登录显示名，不信浏览器自报的 my_name；
+        // 连接列表、审计、日志都从 self.lr 取，所以在这里一处改掉。
+        if let Some(web) = self.web_session.as_ref() {
+            self.lr.my_name = web.peer_display_name();
+        }
         self.peer_argb = crate::str2color(&format!("{}{}", &lr.my_id, &lr.my_platform), 0xff);
         if let Some(o) = lr.option.as_ref() {
             self.options_in_login = Some(o.clone());
@@ -3064,6 +3078,13 @@ impl Connection<'_> {
             }
             self.reset_session_scope_for_login();
             if !self.check_id_whitelist().await {
+                return false;
+            }
+            // 网页会话只担保普通远控：文件传输、终端、端口转发、摄像头一律不免密放行。
+            if self.web_session.is_some() && !web_session_scope_allowed(&lr) {
+                log::warn!("Rejected web session with a non-remote-desktop login scope");
+                self.send_login_error_before_close("Connection not allowed")
+                    .await;
                 return false;
             }
             match lr.union {
@@ -3185,7 +3206,26 @@ impl Connection<'_> {
                 crate::get_builtin_option(keys::OPTION_ALLOW_LOGON_SCREEN_PASSWORD) == "Y"
                     && is_logon();
 
-            if (password::approve_mode() == ApproveMode::Click && !allow_logon_screen_password)
+            if self.web_session.is_some() {
+                // 网页会话：desk-hub 已校验设备归属于当前统一登录账号，等同固定密码登录，
+                // 不弹「点击接受」。2FA 与可信设备仍照常走 send_logon_response_and_keep_alive。
+                self.trusted_device = None;
+                self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+                log::info!(
+                    "#{} web session login for {}",
+                    self.inner.id(),
+                    self.lr.my_name
+                );
+                if !self.send_logon_response_and_keep_alive().await {
+                    return false;
+                }
+                self.try_start_cm(
+                    self.lr.my_id.clone(),
+                    self.lr.my_name.clone(),
+                    self.authorized,
+                );
+            } else if (password::approve_mode() == ApproveMode::Click
+                && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
             {
                 #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -7596,6 +7636,23 @@ mod test {
         assert_eq!(message.misc().close_reason(), reason);
         drop(controller);
         sender.await.unwrap();
+    }
+
+    #[test]
+    fn test_web_session_scope_is_remote_desktop_only() {
+        assert!(web_session_scope_allowed(&LoginRequest::default()));
+        let mut lr = LoginRequest::default();
+        lr.set_file_transfer(FileTransfer::default());
+        assert!(!web_session_scope_allowed(&lr));
+        let mut lr = LoginRequest::default();
+        lr.set_port_forward(PortForward::default());
+        assert!(!web_session_scope_allowed(&lr));
+        let mut lr = LoginRequest::default();
+        lr.set_terminal(Terminal::default());
+        assert!(!web_session_scope_allowed(&lr));
+        let mut lr = LoginRequest::default();
+        lr.set_view_camera(ViewCamera::default());
+        assert!(!web_session_scope_allowed(&lr));
     }
 
     #[test]

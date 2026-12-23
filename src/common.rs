@@ -2557,7 +2557,7 @@ pub fn load_newdesk_config() {
     static ONCE: std::sync::Once = std::sync::Once::new();
     ONCE.call_once(|| {
         *config::APP_NAME.write().unwrap() = NEWDESK_APP_NAME.to_owned();
-        let builtin: [(&str, Option<&'static str>); 4] = [
+        let builtin: [(&str, Option<&'static str>); 5] = [
             (
                 "custom-rendezvous-server",
                 option_env!("NEWDESK_RENDEZVOUS"),
@@ -2565,6 +2565,8 @@ pub fn load_newdesk_config() {
             (keys::OPTION_RELAY_SERVER, option_env!("NEWDESK_RELAY")),
             ("api-server", option_env!("NEWDESK_API")),
             ("key", option_env!("NEWDESK_KEY")),
+            // WebRTC ICE 服务器，逗号分隔的 stun:/turn: URL（网页控制与原生 WebRTC 共用）。
+            (keys::OPTION_ICE_SERVERS, option_env!("NEWDESK_ICE")),
         ];
         let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
         for (k, v) in builtin {
