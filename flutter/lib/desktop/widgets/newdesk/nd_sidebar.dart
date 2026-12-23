@@ -199,7 +199,7 @@ class _NdSidebarState extends State<NdSidebar> {
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(fontSize: 14, color: dim ? c.t3 : c.t1)),
               ),
-              if (trailing != null) trailing,
+              if (trailing != null) ...[const SizedBox(width: 8), trailing],
             ],
           ),
         ),

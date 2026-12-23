@@ -117,7 +117,8 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
     // 缓存只用来先显示；已登录就静默向服务端拉一次，之后每 60 秒再拉，设备改名/新增能自动出现。
     if (user.isLogin) group.pull(force: true, quiet: true);
     _listTimer = Timer.periodic(const Duration(seconds: 60), (_) {
-      if (gFFI.userModel.isLogin) gFFI.groupModel.pull(force: true, quiet: true);
+      if (gFFI.userModel.isLogin)
+        gFFI.groupModel.pull(force: true, quiet: true);
     });
     bind.mainLoadFavPeers();
     bind.mainLoadRecentPeers();
@@ -660,29 +661,39 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
             _statusPill(context, peer.online),
             const SizedBox(width: 12),
           ],
-          Flexible(
-            child: Text(title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                    fontSize: 18, fontWeight: FontWeight.w700, color: c.t1)),
+          // 标题和 ⋮ 占满中间，齿轮和头像固定在最右；标题放不下才省略。
+          Expanded(
+            child: Row(
+              children: [
+                Flexible(
+                  child: Text(title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w700,
+                          color: c.t1)),
+                ),
+                if (peer != null && peer.id != _myId)
+                  Builder(builder: (ctx) {
+                    return IconButton(
+                      tooltip: '更多操作',
+                      splashRadius: 18,
+                      icon:
+                          Icon(Icons.more_vert_rounded, size: 20, color: c.t3),
+                      onPressed: () {
+                        final box = ctx.findRenderObject() as RenderBox;
+                        _showPeerMenu(
+                            box.localToGlobal(
+                                box.size.bottomCenter(Offset.zero)),
+                            peer,
+                            peerTab);
+                      },
+                    );
+                  }),
+              ],
+            ),
           ),
-          if (peer != null && peer.id != _myId)
-            Builder(builder: (ctx) {
-              return IconButton(
-                tooltip: '更多操作',
-                splashRadius: 18,
-                icon: Icon(Icons.more_vert_rounded, size: 20, color: c.t3),
-                onPressed: () {
-                  final box = ctx.findRenderObject() as RenderBox;
-                  _showPeerMenu(
-                      box.localToGlobal(box.size.bottomCenter(Offset.zero)),
-                      peer,
-                      peerTab);
-                },
-              );
-            }),
-          const Spacer(),
           if (!bind.isDisableSettings())
             IconButton(
               tooltip: '设置',
