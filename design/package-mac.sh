@@ -7,6 +7,11 @@ APP=flutter/build/macos/Build/Products/Release/NewDesk.app
 VER=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")
 OUT=${1:-dist}; mkdir -p "$OUT"; WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$WORK/root"; ditto "$APP" "$WORK/root/NewDesk.app"
+# 重新做一次干净的 ad-hoc 签名：去掉 Xcode 开发签名带的 get-task-allow 和 hardened runtime，
+# 整个包内所有代码签名一致，避免别的 Mac 上因签名/库校验不一致而启动即退出。
+codesign --force --deep --sign - --entitlements flutter/macos/Runner/Release.entitlements --timestamp=none "$WORK/root/NewDesk.app"
+codesign --verify --deep --strict "$WORK/root/NewDesk.app"
+APP="$WORK/root/NewDesk.app"
 pkgbuild --analyze --root "$WORK/root" "$WORK/comp.plist" >/dev/null
 /usr/libexec/PlistBuddy -c 'Set :0:BundleIsRelocatable false' "$WORK/comp.plist" 2>/dev/null || /usr/libexec/PlistBuddy -c 'Add :0:BundleIsRelocatable bool false' "$WORK/comp.plist"
 pkgbuild --root "$WORK/root" --component-plist "$WORK/comp.plist" --install-location /Applications \
