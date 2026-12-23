@@ -80,6 +80,8 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
   bool _usingPublicServer = true;
 
   Timer? _onlineTimer;
+
+  Timer? _listTimer;
   DateTime _lastOnlineQuery = DateTime.fromMillisecondsSinceEpoch(0);
   Set<String> _lastOnlineIds = {};
   final List<StreamSubscription> _subs = [];
@@ -112,6 +114,11 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
       group.peers.listen((_) => _onModelChanged()),
     ]);
     group.loadCache();
+    // 缓存只用来先显示；已登录就静默向服务端拉一次，之后每 60 秒再拉，设备改名/新增能自动出现。
+    if (user.isLogin) group.pull(force: true, quiet: true);
+    _listTimer = Timer.periodic(const Duration(seconds: 60), (_) {
+      if (gFFI.userModel.isLogin) gFFI.groupModel.pull(force: true, quiet: true);
+    });
     bind.mainLoadFavPeers();
     bind.mainLoadRecentPeers();
     _reloadFavIds();
@@ -138,6 +145,7 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
       s.cancel();
     }
     _onlineTimer?.cancel();
+    _listTimer?.cancel();
     super.dispose();
   }
 

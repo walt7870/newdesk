@@ -98,7 +98,7 @@ class _NdSidebarState extends State<NdSidebar> {
                   if (widget.showDevices) ...[
                     _section(
                         context,
-                        Icons.devices_other_outlined,
+                        Icons.devices_outlined,
                         '我的设备',
                         _devicesExpanded,
                         () => setState(
@@ -108,7 +108,7 @@ class _NdSidebarState extends State<NdSidebar> {
                   ],
                   _section(
                       context,
-                      Icons.connect_without_contact_outlined,
+                      Icons.screen_share_outlined,
                       '远程协助',
                       _assistExpanded,
                       () => setState(() => _assistExpanded = !_assistExpanded)),
@@ -152,7 +152,7 @@ class _NdSidebarState extends State<NdSidebar> {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: c.t1),
+            Icon(icon, size: 18, color: c.t2),
             const SizedBox(width: 10),
             Expanded(
               child: Text(title,
@@ -291,9 +291,8 @@ class _NdSidebarState extends State<NdSidebar> {
           ),
         _item(
           context,
-          leading: SizedBox(
-              width: 26,
-              child: Icon(Icons.grid_view_rounded, size: 18, color: c.t1)),
+          leading: const NdSquareIcon(
+              icon: Icons.grid_view_rounded, color: Color(0xFF64748B)),
           label: '全部设备',
           selected: widget.allDevicesSelected,
           trailing: Text('${widget.totalDevices}',
