@@ -41,6 +41,8 @@ lazy_static::lazy_static! {
 }
 
 fn initialize(app_dir: &str, custom_client_config: &str) {
+    // NewDesk: APP_NAME and built-in servers must be set before anything reads Config.
+    crate::common::load_newdesk_config();
     // On mobile `global_init` below comes after the custom client's signature is verified.
     crate::common::init_sodium();
     flutter::async_tasks::start_flutter_async_runner();
@@ -3086,6 +3088,8 @@ pub mod server_side {
     ) {
         log::debug!("startServer from jvm");
         // Started at boot, the service runs without the Flutter side and its `initialize`.
+        // NewDesk: set APP_NAME before the logger and Config are touched.
+        crate::common::load_newdesk_config();
         crate::common::init_sodium();
         let mut env = env;
         if let Ok(app_dir) = env.get_string(&app_dir) {

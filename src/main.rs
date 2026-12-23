@@ -7,6 +7,7 @@ use librustdesk::*;
 
 #[cfg(any(target_os = "android", target_os = "ios", feature = "flutter"))]
 fn main() {
+    common::load_newdesk_config();
     if !common::global_init() {
         eprintln!("Global initialization failed.");
         return;
