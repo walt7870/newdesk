@@ -25,6 +25,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
 import '../widgets/newdesk/nd_style.dart';
+import '../widgets/newdesk/mac_permissions.dart';
 
 class DesktopHomePage extends StatefulWidget {
   const DesktopHomePage({Key? key}) : super(key: key);
@@ -48,6 +49,10 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   var watchIsProcessTrust = false;
   var watchIsInputMonitoring = false;
   var watchIsCanRecordAudio = false;
+  // NewDesk：macOS 三项权限的实时状态（每秒刷新），以及用户是否已经点过「去开启」。
+  final Rx<MacPerms> _macPerms = (isMacOS ? MacPerms.read() : const MacPerms(true, true, true)).obs;
+  final RxBool _macPermTouched = false.obs;
+  final RxBool _macPermBusy = false.obs;
   Timer? _updateTimer;
   bool isCardClosed = false;
 
@@ -497,28 +502,11 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       }
     } else if (isMacOS) {
       final isOutgoingOnly = bind.isOutgoingOnly();
-      if (!(isOutgoingOnly || bind.mainIsCanScreenRecording(prompt: false))) {
-        return buildInstallCard("Permissions", "config_screen", "Configure",
-            () async {
-          bind.mainIsCanScreenRecording(prompt: true);
-          // macOS shows the request prompt only once per app, so later
-          // presses would do nothing without opening the settings pane.
-          launchUrl(Uri.parse(
-              'x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture'));
-          watchIsCanScreenRecording = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
-      } else if (!isOutgoingOnly && !bind.mainIsProcessTrusted(prompt: false)) {
-        return buildInstallCard("Permissions", "config_acc", "Configure",
-            () async {
-          bind.mainIsProcessTrusted(prompt: true);
-          watchIsProcessTrust = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
-      } else if (!bind.mainIsCanInputMonitoring(prompt: false)) {
-        return buildInstallCard("Permissions", "config_input", "Configure",
-            () async {
-          bind.mainIsCanInputMonitoring(prompt: true);
-          watchIsInputMonitoring = true;
-        }, help: 'Help', link: translate("doc_mac_permission"));
+      final p = _macPerms.value;
+      final missing = (!isOutgoingOnly && (!p.screen || !p.accessibility)) ||
+          !p.input;
+      if (missing) {
+        return buildMacPermissionCard(p, incoming: !isOutgoingOnly);
       } else if (!isOutgoingOnly &&
           !svcStopped.value &&
           bind.mainIsInstalled() &&
@@ -600,6 +588,146 @@ class _DesktopHomePageState extends State<DesktopHomePage>
       ).marginAll(14);
     }
     return Container();
+  }
+
+  /// NewDesk：macOS 权限卡片。三项权限各自显示状态，并给出「去开启 / 重新授权 / 重新打开」。
+  Widget buildMacPermissionCard(MacPerms p, {required bool incoming}) {
+    final pal = NdPalette.of(context);
+    Widget item(String name, String desc, bool ok, VoidCallback onOpen) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Icon(ok ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 15, color: ok ? pal.ok : pal.t3),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text.rich(
+                TextSpan(children: [
+                  TextSpan(
+                      text: name,
+                      style: TextStyle(
+                          color: pal.t1,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600)),
+                  TextSpan(
+                      text: ok ? '  已开启' : '  $desc',
+                      style: TextStyle(color: pal.t2, fontSize: 12)),
+                ]),
+                style: const TextStyle(height: 1.4),
+              ),
+            ),
+            if (!ok)
+              SizedBox(
+                height: 26,
+                child: ElevatedButton(
+                  style: ElevatedButton.styleFrom(
+                    elevation: 0,
+                    backgroundColor: pal.p,
+                    foregroundColor: Colors.white,
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(6)),
+                    textStyle: const TextStyle(
+                        fontSize: 12, fontWeight: FontWeight.w600),
+                  ),
+                  onPressed: () {
+                    _macPermTouched.value = true;
+                    onOpen();
+                  },
+                  child: const Text('去开启'),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+
+    Widget linkButton(String text, Future<void> Function() onTap) {
+      return Obx(() => TextButton(
+            style: TextButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              minimumSize: const Size(0, 28),
+              foregroundColor: pal.p,
+              textStyle: const TextStyle(fontSize: 12),
+            ),
+            onPressed: _macPermBusy.value
+                ? null
+                : () async {
+                    _macPermBusy.value = true;
+                    try {
+                      await onTap();
+                    } finally {
+                      _macPermBusy.value = false;
+                    }
+                  },
+            child: Text(text),
+          ));
+    }
+
+    return Container(
+      margin: const EdgeInsets.only(top: 20),
+      padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
+      decoration: BoxDecoration(
+        color: pal.canvas,
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: pal.line),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.info_outline, size: 16, color: pal.p)
+                .marginOnly(right: 8),
+            Text('需要开启系统权限',
+                style: TextStyle(
+                    color: pal.t1, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+          if (incoming)
+            item('屏幕录制', '对方才能看到这台 Mac 的画面', p.screen, () {
+              bind.mainIsCanScreenRecording(prompt: true);
+              macOpenPrivacyPane('Privacy_ScreenCapture');
+            }),
+          if (incoming)
+            item('辅助功能', '对方才能操作这台 Mac 的鼠标键盘', p.accessibility, () {
+              bind.mainIsProcessTrusted(prompt: true);
+              macOpenPrivacyPane('Privacy_Accessibility');
+            }),
+          item('输入监控', '你控制别的电脑时键盘才能用', p.input, () {
+            bind.mainIsCanInputMonitoring(prompt: true);
+            macOpenPrivacyPane('Privacy_ListenEvent');
+          }),
+          Obx(() => _macPermTouched.value
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Text(
+                    '在系统设置里打开 NewDesk 的开关后，这里会自动变成「已开启」。'
+                    '开关已打开但这里仍未开启：屏幕录制需要重新打开 NewDesk 才生效；'
+                    '如果重新打开后还是不行，多半是旧版本留下的授权记录失效了，点「重新授权」后再打开一次开关。',
+                    style: TextStyle(color: pal.t2, fontSize: 12, height: 1.5),
+                  ),
+                )
+              : const SizedBox.shrink()),
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Wrap(spacing: 4, children: [
+              linkButton('重新打开 NewDesk', () => macRelaunch()),
+              linkButton('重新授权', () async {
+                _macPermTouched.value = true;
+                await macResetAndRequestPermissions(incoming: incoming);
+                await macOpenPrivacyPane(incoming && !p.screen
+                    ? 'Privacy_ScreenCapture'
+                    : incoming && !p.accessibility
+                        ? 'Privacy_Accessibility'
+                        : 'Privacy_ListenEvent');
+                _macPerms.value = MacPerms.read();
+              }),
+            ]),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget buildInstallCard(String title, String content, String btnText,
@@ -717,7 +845,14 @@ class _DesktopHomePageState extends State<DesktopHomePage>
   @override
   void initState() {
     super.initState();
+    if (isMacOS) {
+      macFixStaleGrantsOnStartup().then((_) => _macPerms.value = MacPerms.read());
+    }
     _updateTimer = periodic_immediate(const Duration(seconds: 1), () async {
+      if (isMacOS) {
+        final p = MacPerms.read();
+        if (p != _macPerms.value) _macPerms.value = p;
+      }
       await gFFI.serverModel.fetchID();
       final error = await bind.mainGetError();
       if (systemError != error) {
