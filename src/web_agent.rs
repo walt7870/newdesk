@@ -413,6 +413,7 @@ async fn handle_offer(server: ServerPtr, ctx: PollContext, offer: WebOffer) {
     if stream.take_local_ice_rx().is_none() {
         log::warn!("web agent ignored a duplicate offer");
         drop(slot);
+        post_error(&ctx, &session, "重复的连接请求").await;
         return;
     }
     let answer = match tokio::time::timeout(ICE_GATHER_TIMEOUT, stream.get_local_endpoint()).await
