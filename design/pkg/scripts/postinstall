@@ -1,0 +1,9 @@
+#!/bin/bash
+# 安装器装的文件本身没有隔离属性，这里保险起见再清一次
+xattr -dr com.apple.quarantine "/Applications/NewDesk.app" >/dev/null 2>&1 || true
+# 以当前登录用户身份打开 NewDesk
+U=$(stat -f%Su /dev/console)
+if [ -n "$U" ] && [ "$U" != "root" ]; then
+  launchctl asuser "$(id -u "$U")" sudo -u "$U" open -a "/Applications/NewDesk.app" >/dev/null 2>&1 || true
+fi
+exit 0

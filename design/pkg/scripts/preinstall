@@ -1,0 +1,6 @@
+#!/bin/bash
+# 安装前退出正在运行的 NewDesk，避免覆盖运行中的程序
+pkill -x NewDesk >/dev/null 2>&1 || true
+sleep 1
+rm -rf "/Applications/NewDesk.app"
+exit 0
