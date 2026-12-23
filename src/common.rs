@@ -1186,6 +1186,12 @@ fn process_software_update_check_response(bytes: Bytes) -> ResultType<()> {
 // Because the url is always `https://api.rustdesk.com/version/latest`.
 #[tokio::main(flavor = "current_thread")]
 pub async fn do_check_software_update() -> hbb_common::ResultType<()> {
+    // NewDesk: never query api.rustdesk.com for official releases. This single guard covers
+    // every update path (GUI, Windows auto update, macOS root update, manual check).
+    if is_custom_client() {
+        clear_software_update_url();
+        return Ok(());
+    }
     let (request, url) =
         hbb_common::version_check_request(hbb_common::VER_TYPE_RUSTDESK_CLIENT.to_string());
     let proxy_conf = Config::get_socks();
@@ -2515,7 +2521,39 @@ pub fn rustdesk_interval(i: Interval) -> ThrottledInterval {
     ThrottledInterval::new(i)
 }
 
+/// NewDesk 品牌名。配置目录、IPC 路径、日志目录等都由 `config::APP_NAME` 派生，
+/// 改名后可与官方 RustDesk 共存。
+pub const NEWDESK_APP_NAME: &str = "NewDesk";
+
+/// 设置 NewDesk 的程序名和内置服务器配置。
+///
+/// 必须在任何 `Config` / `LocalConfig` 读取或日志初始化之前调用（各入口的第一行）；
+/// 可重复调用，只生效一次。内置服务器取自编译期环境变量，未设置的项不内置，
+/// 行为与官方一致。写入 `DEFAULT_SETTINGS`，用户仍可在设置里改。
+pub fn load_newdesk_config() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        *config::APP_NAME.write().unwrap() = NEWDESK_APP_NAME.to_owned();
+        let builtin: [(&str, Option<&'static str>); 4] = [
+            (
+                "custom-rendezvous-server",
+                option_env!("NEWDESK_RENDEZVOUS"),
+            ),
+            (keys::OPTION_RELAY_SERVER, option_env!("NEWDESK_RELAY")),
+            ("api-server", option_env!("NEWDESK_API")),
+            ("key", option_env!("NEWDESK_KEY")),
+        ];
+        let mut defaults = config::DEFAULT_SETTINGS.write().unwrap();
+        for (k, v) in builtin {
+            if let Some(v) = v.map(|v| v.trim()).filter(|v| !v.is_empty()) {
+                defaults.insert(k.to_owned(), v.to_owned());
+            }
+        }
+    });
+}
+
 pub fn load_custom_client() {
+    load_newdesk_config();
     #[cfg(debug_assertions)]
     if let Ok(data) = std::fs::read_to_string("./custom.txt") {
         read_custom_client(data.trim());
