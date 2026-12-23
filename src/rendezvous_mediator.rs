@@ -106,11 +106,12 @@ const ICE_DEDUP_WINDOW: usize = 256;
 const MAX_WEBRTC_ANSWERERS: usize = 16;
 static WEBRTC_ANSWERERS: AtomicUsize = AtomicUsize::new(0);
 
-/// One of the `MAX_WEBRTC_ANSWERERS` slots, given back on drop.
-struct AnswererSlot;
+/// One of the `MAX_WEBRTC_ANSWERERS` slots, given back on drop. Shared with `web_agent`, whose
+/// answerers count against the same limit.
+pub(crate) struct AnswererSlot;
 
 impl AnswererSlot {
-    fn take() -> Option<Self> {
+    pub(crate) fn take() -> Option<Self> {
         WEBRTC_ANSWERERS
             .fetch_update(Ordering::AcqRel, Ordering::Acquire, |n| {
                 (n < MAX_WEBRTC_ANSWERERS).then(|| n + 1)
@@ -326,6 +327,8 @@ impl RendezvousMediator {
         }
         check_zombie();
         let server = new_server();
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        crate::web_agent::start(server.clone());
         if config::option2bool("stop-service", &Config::get_option("stop-service")) {
             crate::test_rendezvous_server();
         }

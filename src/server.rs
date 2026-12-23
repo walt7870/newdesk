@@ -91,6 +91,22 @@ pub struct ConnectionMeta {
     pub control_permissions: Option<ControlPermissions>,
     pub controlled_context: Option<ControlledContext>,
     pub is_kcp: bool,
+    /// 经 `web_agent` 建立的网页会话。只在本进程内由 web_agent 构造，不来自网络：
+    /// desk-hub 只把「设备归属账号 == 当前统一登录账号」的 offer 交给本机。
+    pub web_session: Option<WebSessionInfo>,
+}
+
+/// 网页会话的查看者信息，`viewer_name` 是 desk-hub 给的统一登录显示名（不是浏览器自报的）。
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct WebSessionInfo {
+    pub viewer_name: String,
+}
+
+impl WebSessionInfo {
+    /// 连接列表、审计和日志里显示的查看者名字。
+    pub fn peer_display_name(&self) -> String {
+        format!("网页：{}", self.viewer_name)
+    }
 }
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -221,6 +237,7 @@ pub async fn create_tcp_connection(
     let mut stream = stream;
     // The address the connection layer keys on, whitelist and admission alike.
     let addr = hbb_common::try_into_v4(addr);
+    let is_web_session = meta.web_session.is_some();
     let id = server.write().unwrap().get_new_id();
     // Admitted before the identity handshake, so a peer that stalls in it, or after it without
     // logging in, holds its place the whole time; an address over its share is turned away.
@@ -230,7 +247,7 @@ pub async fn create_tcp_connection(
     // Before the handshake, so its read is bounded too; lifted again at authorization.
     stream.set_max_packet_length(MAX_UNAUTHORIZED_MESSAGE);
     tokio::select! {
-        handshake = identity_handshake(&mut stream, secure) => handshake?,
+        handshake = identity_handshake(&mut stream, secure, is_web_session) => handshake?,
         _ = unauthorized.evicted() => {
             bail!("evicted to make room for a newer unauthenticated connection");
         }
@@ -262,7 +279,14 @@ pub async fn create_tcp_connection(
 
 /// Our signed identity goes out and, when `secure`, the controller's reply keys `stream`.
 /// Separate so it can be raced against the connection's eviction.
-async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()> {
+///
+/// `web_session`：浏览器按协议回空 `PublicKey{}`（WebRTC 由 DTLS 加密，不另设流密钥），
+/// 这不是「对端要求本机重新注册公钥」，所以网页会话不触发 `set_key_confirmed(false)`。
+async fn identity_handshake(
+    stream: &mut Stream,
+    secure: bool,
+    web_session: bool,
+) -> ResultType<()> {
     let (sk, pk) = Config::get_key_pair();
     if secure && pk.len() == sign::PUBLICKEYBYTES && sk.len() == sign::SECRETKEYBYTES {
         let mut sk_ = [0u8; sign::SECRETKEYBYTES];
@@ -333,8 +357,10 @@ async fn identity_handshake(stream: &mut Stream, secure: bool) -> ResultType<()>
                                 },
                             )?;
                         } else if pk.asymmetric_value.is_empty() {
-                            Config::set_key_confirmed(false);
-                            log::info!("Force to update pk");
+                            if !web_session {
+                                Config::set_key_confirmed(false);
+                                log::info!("Force to update pk");
+                            }
                         } else {
                             bail!("Handshake failed: invalid public sign key length from peer");
                         }
