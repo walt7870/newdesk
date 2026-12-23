@@ -950,6 +950,23 @@ pub fn whoami_hostname() -> String {
     hostname
 }
 
+#[cfg(target_os = "macos")]
+fn macos_computer_name() -> Option<String> {
+    static NAME: std::sync::OnceLock<Option<String>> = std::sync::OnceLock::new();
+    NAME.get_or_init(|| {
+        let out = std::process::Command::new("/usr/sbin/scutil")
+            .args(["--get", "ComputerName"])
+            .output()
+            .ok()?;
+        if !out.status.success() {
+            return None;
+        }
+        let n = String::from_utf8_lossy(&out.stdout).trim().to_owned();
+        (!n.is_empty()).then_some(n)
+    })
+    .clone()
+}
+
 #[inline]
 pub fn hostname() -> String {
     #[cfg(not(any(target_os = "android", target_os = "ios")))]
@@ -960,6 +977,12 @@ pub fn hostname() -> String {
         #[cfg(target_os = "macos")]
         if name.ends_with(".local") {
             name = name.trim_end_matches(".local").to_owned();
+        }
+        // NewDesk：macOS 的网络主机名常被路由器改成 IP（如 192.168.31.142），
+        // 改用「系统设置 → 通用 → 关于本机」里的电脑名称。
+        #[cfg(target_os = "macos")]
+        if let Some(n) = macos_computer_name() {
+            name = n;
         }
         name
     }
