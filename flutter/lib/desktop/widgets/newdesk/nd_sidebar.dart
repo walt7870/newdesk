@@ -14,6 +14,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 
 import 'nd_style.dart';
+import 'nd_update_card.dart';
 
 /// What the sidebar needs to know about the account device list.
 enum NdDeviceListState { loading, error, empty, ready }
@@ -186,6 +187,7 @@ class _NdSidebarState extends State<NdSidebar> {
                       onTap: widget.onSelectFavorites,
                     ),
                   ],
+                  const NdUpdateCard(),
                   widget.helpCards,
                 ],
               ),

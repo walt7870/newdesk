@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:auto_size_text_field/auto_size_text_field.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/models/nd_update_model.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/formatter/id_formatter.dart';
 import 'package:flutter_hbb/common/widgets/connection_page_title.dart';
 import 'package:flutter_hbb/common/widgets/login.dart';
 import 'package:flutter_hbb/common/widgets/peer_card.dart';
 import 'package:flutter_hbb/models/peer_tab_model.dart';
-import 'package:flutter_hbb/models/state_model.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -425,8 +425,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!bind.isCustomClient() && !isIOS)
-                  Obx(() => _buildUpdateUI(stateGlobal.updateUrl.value)),
+                if (isAndroid) const _NdMobileUpdateBanner(),
                 _buildRemoteIDTextField(),
                 _buildListSwitcher(),
               ],
@@ -718,34 +717,6 @@ class _ConnectionPageState extends State<ConnectionPage> {
     );
   }
 
-  /// UI for software update.
-  /// If _updateUrl] is not empty, shows a button to update the software.
-  Widget _buildUpdateUI(String updateUrl) {
-    return updateUrl.isEmpty
-        ? const SizedBox(height: 0)
-        : InkWell(
-            onTap: () async {
-              final url = 'https://rustdesk.com/download';
-              // https://pub.dev/packages/url_launcher#configuration
-              // https://developer.android.com/training/package-visibility/use-cases#open-urls-custom-tabs
-              //
-              // `await launchUrl(Uri.parse(url))` can also run if skip
-              // 1. The following check
-              // 2. `<action android:name="android.support.customtabs.action.CustomTabsService" />` in AndroidManifest.xml
-              //
-              // But it is better to add the check.
-              await launchUrl(Uri.parse(url));
-            },
-            child: Container(
-                alignment: AlignmentDirectional.center,
-                width: double.infinity,
-                color: Colors.pinkAccent,
-                padding: const EdgeInsets.symmetric(vertical: 12),
-                child: Text(translate('Download new version'),
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold))));
-  }
-
   /// UI for the remote ID TextField.
   /// Search for a peer and connect to it if the id exists.
   Widget _buildRemoteIDTextField() {
@@ -756,220 +727,223 @@ class _ConnectionPageState extends State<ConnectionPage> {
       padding: m3
           ? const EdgeInsets.fromLTRB(16, 12, 16, 8)
           : const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
-      child: Ink(
-        height: m3 ? 64 : 68,
-        decoration: BoxDecoration(
-          color: m3 ? cs.surfaceContainerHigh : theme.cardColor,
-          borderRadius: BorderRadius.all(Radius.circular(m3 ? 32 : 13)),
-        ),
-        child: Row(
-          children: <Widget>[
-            Expanded(
-              child: Container(
-                padding: EdgeInsets.only(left: m3 ? 24 : 16, right: 8),
-                child: RawAutocomplete<Peer>(
-                  optionsBuilder: (TextEditingValue textEditingValue) {
-                    if (textEditingValue.text == '') {
-                      _autocompleteOpts = const Iterable<Peer>.empty();
-                    } else if (_allPeersLoader.peers.isEmpty &&
-                        !_allPeersLoader.isPeersLoaded) {
-                      Peer emptyPeer = Peer(
-                        id: '',
-                        username: '',
-                        hostname: '',
-                        alias: '',
-                        platform: '',
-                        tags: [],
-                        hash: '',
-                        password: '',
-                        forceAlwaysRelay: false,
-                        rdpPort: '',
-                        rdpUsername: '',
-                        loginName: '',
-                        device_group_name: '',
-                        note: '',
-                      );
-                      _autocompleteOpts = [emptyPeer];
-                    } else {
-                      String textWithoutSpaces =
-                          textEditingValue.text.replaceAll(" ", "");
-                      if (int.tryParse(textWithoutSpaces) != null) {
-                        textEditingValue = TextEditingValue(
-                          text: textWithoutSpaces,
-                          selection: textEditingValue.selection,
+      // Material 自带底色：上方插入提示横幅后 Ink 的底色不会跟着重画。
+      child: Material(
+        color: m3 ? cs.surfaceContainerHigh : theme.cardColor,
+        borderRadius: BorderRadius.all(Radius.circular(m3 ? 32 : 13)),
+        child: SizedBox(
+          height: m3 ? 64 : 68,
+          child: Row(
+            children: <Widget>[
+              Expanded(
+                child: Container(
+                  padding: EdgeInsets.only(left: m3 ? 24 : 16, right: 8),
+                  child: RawAutocomplete<Peer>(
+                    optionsBuilder: (TextEditingValue textEditingValue) {
+                      if (textEditingValue.text == '') {
+                        _autocompleteOpts = const Iterable<Peer>.empty();
+                      } else if (_allPeersLoader.peers.isEmpty &&
+                          !_allPeersLoader.isPeersLoaded) {
+                        Peer emptyPeer = Peer(
+                          id: '',
+                          username: '',
+                          hostname: '',
+                          alias: '',
+                          platform: '',
+                          tags: [],
+                          hash: '',
+                          password: '',
+                          forceAlwaysRelay: false,
+                          rdpPort: '',
+                          rdpUsername: '',
+                          loginName: '',
+                          device_group_name: '',
+                          note: '',
                         );
-                      }
-                      String textToFind = textEditingValue.text.toLowerCase();
+                        _autocompleteOpts = [emptyPeer];
+                      } else {
+                        String textWithoutSpaces =
+                            textEditingValue.text.replaceAll(" ", "");
+                        if (int.tryParse(textWithoutSpaces) != null) {
+                          textEditingValue = TextEditingValue(
+                            text: textWithoutSpaces,
+                            selection: textEditingValue.selection,
+                          );
+                        }
+                        String textToFind = textEditingValue.text.toLowerCase();
 
-                      _autocompleteOpts = _allPeersLoader.peers
-                          .where((peer) =>
-                              peer.id.toLowerCase().contains(textToFind) ||
-                              peer.username
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.hostname
-                                  .toLowerCase()
-                                  .contains(textToFind) ||
-                              peer.alias.toLowerCase().contains(textToFind))
-                          .toList();
-                      _allPeersLoader.queryOnlines(_autocompleteOpts);
-                    }
-                    return _autocompleteOpts;
-                  },
-                  focusNode: _idFocusNode,
-                  textEditingController: _idEditingController,
-                  fieldViewBuilder: (BuildContext context,
-                      TextEditingController fieldTextEditingController,
-                      FocusNode fieldFocusNode,
-                      VoidCallback onFieldSubmitted) {
-                    updateTextAndPreserveSelection(
-                        fieldTextEditingController, _idController.text);
-                    return AutoSizeTextField(
-                      controller: fieldTextEditingController,
-                      focusNode: fieldFocusNode,
-                      minFontSize: 16,
-                      autocorrect: false,
-                      enableSuggestions: false,
-                      keyboardType: TextInputType.visiblePassword,
-                      textInputAction: TextInputAction.go,
-                      // keyboardType: TextInputType.number,
-                      onChanged: (String text) {
-                        _idController.id = text;
-                      },
-                      style: m3
-                          ? theme.textTheme.titleLarge?.copyWith(
-                              fontWeight: FontWeight.w600, letterSpacing: 0.5)
-                          : const TextStyle(
-                              fontFamily: 'WorkSans',
-                              fontWeight: FontWeight.bold,
-                              fontSize: 30,
-                              color: MyTheme.idColor,
-                            ),
-                      decoration: InputDecoration(
-                        hintText: m3 ? '输入对方的设备 ID 直接连接' : null,
-                        labelText: m3 ? null : translate('Remote ID'),
-                        hintStyle: m3
-                            ? theme.textTheme.bodyLarge
-                                ?.copyWith(color: cs.onSurfaceVariant)
-                            : null,
-                        border: InputBorder.none,
-                        isDense: m3,
-                        helperStyle: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                          color: MyTheme.darkGray,
+                        _autocompleteOpts = _allPeersLoader.peers
+                            .where((peer) =>
+                                peer.id.toLowerCase().contains(textToFind) ||
+                                peer.username
+                                    .toLowerCase()
+                                    .contains(textToFind) ||
+                                peer.hostname
+                                    .toLowerCase()
+                                    .contains(textToFind) ||
+                                peer.alias.toLowerCase().contains(textToFind))
+                            .toList();
+                        _allPeersLoader.queryOnlines(_autocompleteOpts);
+                      }
+                      return _autocompleteOpts;
+                    },
+                    focusNode: _idFocusNode,
+                    textEditingController: _idEditingController,
+                    fieldViewBuilder: (BuildContext context,
+                        TextEditingController fieldTextEditingController,
+                        FocusNode fieldFocusNode,
+                        VoidCallback onFieldSubmitted) {
+                      updateTextAndPreserveSelection(
+                          fieldTextEditingController, _idController.text);
+                      return AutoSizeTextField(
+                        controller: fieldTextEditingController,
+                        focusNode: fieldFocusNode,
+                        minFontSize: 16,
+                        autocorrect: false,
+                        enableSuggestions: false,
+                        keyboardType: TextInputType.visiblePassword,
+                        textInputAction: TextInputAction.go,
+                        // keyboardType: TextInputType.number,
+                        onChanged: (String text) {
+                          _idController.id = text;
+                        },
+                        style: m3
+                            ? theme.textTheme.titleLarge?.copyWith(
+                                fontWeight: FontWeight.w600, letterSpacing: 0.5)
+                            : const TextStyle(
+                                fontFamily: 'WorkSans',
+                                fontWeight: FontWeight.bold,
+                                fontSize: 30,
+                                color: MyTheme.idColor,
+                              ),
+                        decoration: InputDecoration(
+                          hintText: m3 ? '输入对方的设备 ID 直接连接' : null,
+                          labelText: m3 ? null : translate('Remote ID'),
+                          hintStyle: m3
+                              ? theme.textTheme.bodyLarge
+                                  ?.copyWith(color: cs.onSurfaceVariant)
+                              : null,
+                          border: InputBorder.none,
+                          isDense: m3,
+                          helperStyle: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 16,
+                            color: MyTheme.darkGray,
+                          ),
+                          labelStyle: const TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 16,
+                            letterSpacing: 0.2,
+                            color: MyTheme.darkGray,
+                          ),
                         ),
-                        labelStyle: const TextStyle(
-                          fontWeight: FontWeight.w600,
-                          fontSize: 16,
-                          letterSpacing: 0.2,
-                          color: MyTheme.darkGray,
-                        ),
+                        inputFormatters: [IDTextInputFormatter()],
+                        onSubmitted: (_) {
+                          onConnect();
+                        },
+                      );
+                    },
+                    onSelected: (option) {
+                      setState(() {
+                        _idController.id = option.id;
+                        FocusScope.of(context).unfocus();
+                      });
+                    },
+                    optionsViewBuilder: (BuildContext context,
+                        AutocompleteOnSelected<Peer> onSelected,
+                        Iterable<Peer> options) {
+                      options = _autocompleteOpts;
+                      double maxHeight = options.length * 50;
+                      if (options.length == 1) {
+                        maxHeight = 52;
+                      } else if (options.length == 3) {
+                        maxHeight = 146;
+                      } else if (options.length == 4) {
+                        maxHeight = 193;
+                      }
+                      maxHeight = maxHeight.clamp(0, 200);
+                      return Align(
+                          alignment: Alignment.topLeft,
+                          child: Container(
+                              decoration: BoxDecoration(
+                                boxShadow: [
+                                  BoxShadow(
+                                    color: Colors.black.withOpacity(0.3),
+                                    blurRadius: 5,
+                                    spreadRadius: 1,
+                                  ),
+                                ],
+                              ),
+                              child: ClipRRect(
+                                  borderRadius: BorderRadius.circular(5),
+                                  child: Material(
+                                      elevation: 4,
+                                      child: ConstrainedBox(
+                                          constraints: BoxConstraints(
+                                            maxHeight: maxHeight,
+                                            maxWidth: 320,
+                                          ),
+                                          child: _allPeersLoader
+                                                      .peers.isEmpty &&
+                                                  !_allPeersLoader.isPeersLoaded
+                                              ? Container(
+                                                  height: 80,
+                                                  child: Center(
+                                                      child:
+                                                          CircularProgressIndicator(
+                                                    strokeWidth: 2,
+                                                  )))
+                                              : ListView(
+                                                  padding:
+                                                      EdgeInsets.only(top: 5),
+                                                  children: options
+                                                      .map((peer) =>
+                                                          AutocompletePeerTile(
+                                                              onSelect: () =>
+                                                                  onSelected(
+                                                                      peer),
+                                                              peer: peer))
+                                                      .toList(),
+                                                ))))));
+                    },
+                  ),
+                ),
+              ),
+              Obx(() => Offstage(
+                    offstage: _idEmpty.value,
+                    child: IconButton(
+                        tooltip: '清除',
+                        onPressed: () {
+                          setState(() {
+                            _idController.clear();
+                          });
+                        },
+                        icon: Icon(Icons.clear,
+                            color:
+                                m3 ? cs.onSurfaceVariant : MyTheme.darkGray)),
+                  )),
+              if (m3)
+                Obx(() => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: IconButton.filled(
+                        tooltip: '连接',
+                        iconSize: 24,
+                        onPressed: _idEmpty.value ? null : onConnect,
+                        icon: const Icon(Icons.arrow_forward_rounded),
                       ),
-                      inputFormatters: [IDTextInputFormatter()],
-                      onSubmitted: (_) {
-                        onConnect();
-                      },
-                    );
-                  },
-                  onSelected: (option) {
-                    setState(() {
-                      _idController.id = option.id;
-                      FocusScope.of(context).unfocus();
-                    });
-                  },
-                  optionsViewBuilder: (BuildContext context,
-                      AutocompleteOnSelected<Peer> onSelected,
-                      Iterable<Peer> options) {
-                    options = _autocompleteOpts;
-                    double maxHeight = options.length * 50;
-                    if (options.length == 1) {
-                      maxHeight = 52;
-                    } else if (options.length == 3) {
-                      maxHeight = 146;
-                    } else if (options.length == 4) {
-                      maxHeight = 193;
-                    }
-                    maxHeight = maxHeight.clamp(0, 200);
-                    return Align(
-                        alignment: Alignment.topLeft,
-                        child: Container(
-                            decoration: BoxDecoration(
-                              boxShadow: [
-                                BoxShadow(
-                                  color: Colors.black.withOpacity(0.3),
-                                  blurRadius: 5,
-                                  spreadRadius: 1,
-                                ),
-                              ],
-                            ),
-                            child: ClipRRect(
-                                borderRadius: BorderRadius.circular(5),
-                                child: Material(
-                                    elevation: 4,
-                                    child: ConstrainedBox(
-                                        constraints: BoxConstraints(
-                                          maxHeight: maxHeight,
-                                          maxWidth: 320,
-                                        ),
-                                        child: _allPeersLoader.peers.isEmpty &&
-                                                !_allPeersLoader.isPeersLoaded
-                                            ? Container(
-                                                height: 80,
-                                                child: Center(
-                                                    child:
-                                                        CircularProgressIndicator(
-                                                  strokeWidth: 2,
-                                                )))
-                                            : ListView(
-                                                padding:
-                                                    EdgeInsets.only(top: 5),
-                                                children: options
-                                                    .map((peer) =>
-                                                        AutocompletePeerTile(
-                                                            onSelect: () =>
-                                                                onSelected(
-                                                                    peer),
-                                                            peer: peer))
-                                                    .toList(),
-                                              ))))));
-                  },
-                ),
-              ),
-            ),
-            Obx(() => Offstage(
-                  offstage: _idEmpty.value,
+                    ))
+              else
+                SizedBox(
+                  width: 60,
+                  height: 60,
                   child: IconButton(
-                      tooltip: '清除',
-                      onPressed: () {
-                        setState(() {
-                          _idController.clear();
-                        });
-                      },
-                      icon: Icon(Icons.clear,
-                          color: m3 ? cs.onSurfaceVariant : MyTheme.darkGray)),
-                )),
-            if (m3)
-              Obx(() => Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: IconButton.filled(
-                      tooltip: '连接',
-                      iconSize: 24,
-                      onPressed: _idEmpty.value ? null : onConnect,
-                      icon: const Icon(Icons.arrow_forward_rounded),
-                    ),
-                  ))
-            else
-              SizedBox(
-                width: 60,
-                height: 60,
-                child: IconButton(
-                  icon: const Icon(Icons.arrow_forward,
-                      color: MyTheme.darkGray, size: 45),
-                  onPressed: onConnect,
+                    icon: const Icon(Icons.arrow_forward,
+                        color: MyTheme.darkGray, size: 45),
+                    onPressed: onConnect,
+                  ),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1102,6 +1076,57 @@ class NdAccountAction extends StatelessWidget {
         tooltip: '账号',
         icon: _avatar(context, user.displayNameOrUserName, 30),
         onPressed: () => _showSheet(context),
+      );
+    });
+  }
+}
+
+/// NewDesk：首页顶部「有新版本」提示（见 models/nd_update_model.dart）。
+class _NdMobileUpdateBanner extends StatelessWidget {
+  const _NdMobileUpdateBanner();
+
+  @override
+  Widget build(BuildContext context) {
+    return Obx(() {
+      if (NdUpdate.latestBuild.value <= 0) return const SizedBox.shrink();
+      final cs = Theme.of(context).colorScheme;
+      final failed = NdUpdate.phase.value == NdUpdatePhase.failed;
+      final busy = NdUpdate.phase.value == NdUpdatePhase.preparing;
+      return Card(
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+        color: cs.primaryContainer,
+        elevation: 0,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+          child: Row(children: [
+            Icon(Icons.system_update_rounded, color: cs.onPrimaryContainer),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('有新版本 ${NdUpdate.latestLabel}',
+                      style: Theme.of(context)
+                          .textTheme
+                          .titleSmall
+                          ?.copyWith(color: cs.onPrimaryContainer)),
+                  const SizedBox(height: 2),
+                  Text(
+                      failed
+                          ? '没能开始下载：${NdUpdate.error.value}'
+                          : '点「更新」用浏览器下载安装包，下载完点开安装，设置和登录都会保留。',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: failed ? cs.error : cs.onPrimaryContainer)),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            FilledButton(
+              onPressed: busy ? null : () => NdUpdate.apply(),
+              child: Text(failed ? '重试' : '更新'),
+            ),
+          ]),
+        ),
       );
     });
   }

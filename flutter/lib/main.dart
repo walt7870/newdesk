@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:flutter_hbb/models/nd_update_model.dart';
 import 'dart:convert';
 import 'dart:io';
 
@@ -134,6 +135,7 @@ void runMainApp(bool startService) async {
   // register uni links
   await initEnv(kAppTypeMain);
   checkUpdate();
+  NdUpdate.start();
   // trigger connection status updater
   await bind.mainCheckConnectStatus();
   if (startService) {
@@ -176,6 +178,7 @@ void runMainApp(bool startService) async {
 void runMobileApp() async {
   await initEnv(kAppTypeMain);
   checkUpdate();
+  NdUpdate.start();
   if (isAndroid) androidChannelInit();
   if (isAndroid) platformFFI.syncAndroidServiceAppDirConfigPath();
   draggablePositions.load();

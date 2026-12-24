@@ -76,7 +76,11 @@ class PlatformFFI {
 
   static Future<String> getVersion() async {
     PackageInfo packageInfo = await PackageInfo.fromPlatform();
-    ndBuildNumber = packageInfo.buildNumber;
+    // 安卓按 ABI 分包时 versionCode = ABI 序号 × 1000 + 构建号（arm64-v8a 为 2075），取回构建号本身。
+    final b = int.tryParse(packageInfo.buildNumber);
+    ndBuildNumber = (isAndroid && b != null && b >= 1000)
+        ? (b % 1000).toString()
+        : packageInfo.buildNumber;
     return packageInfo.version;
   }
 
