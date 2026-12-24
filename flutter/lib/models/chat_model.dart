@@ -169,7 +169,13 @@ class ChatModel with ChangeNotifier {
     // mobile check navigationBar
     final bar = navigationBarKey.currentWidget;
     if (bar != null) {
-      if ((bar as BottomNavigationBar).currentIndex == 1) {
+      // The mobile home page uses an M3 NavigationBar (NewDesk).
+      final index = bar is NavigationBar
+          ? bar.selectedIndex
+          : bar is BottomNavigationBar
+              ? bar.currentIndex
+              : -1;
+      if (index == 1) {
         return;
       }
     }
