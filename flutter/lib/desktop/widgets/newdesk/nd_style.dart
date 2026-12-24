@@ -2,6 +2,7 @@
 // Light values follow design/mockup2.html; dark values derive from the
 // current Theme so the existing dark theme keeps working.
 
+import 'package:flutter/cupertino.dart' show CupertinoSwitch;
 import 'package:flutter/material.dart';
 import 'package:flutter_hbb/consts.dart';
 
@@ -12,6 +13,7 @@ class NdPalette {
   final Color sel;
   final Color line;
   final Color line2;
+  final Color group;
   final Color t1;
   final Color t2;
   final Color t3;
@@ -29,6 +31,7 @@ class NdPalette {
     required this.sel,
     required this.line,
     required this.line2,
+    required this.group,
     required this.t1,
     required this.t2,
     required this.t3,
@@ -47,6 +50,8 @@ class NdPalette {
     sel: Color(0xFFE6E9EE),
     line: Color(0xFFE5E8EC),
     line2: Color(0xFFD0D6DD),
+    // macOS 分组表单（grouped form）的组底色：比白色画布略深一档。
+    group: Color(0xFFF6F7F9),
     t1: Color(0xFF1B2129),
     t2: Color(0xFF4B5764),
     t3: Color(0xFF7A8591),
@@ -71,6 +76,7 @@ class NdPalette {
       sel: Color.alphaBlend(Colors.white.withOpacity(0.08), side),
       line: theme.dividerColor,
       line2: Color.alphaBlend(Colors.white.withOpacity(0.18), canvas),
+      group: Color.alphaBlend(Colors.white.withValues(alpha: 0.045), canvas),
       t1: t1,
       t2: t1.withOpacity(0.72),
       t3: t1.withOpacity(0.5),
@@ -116,8 +122,8 @@ class NdButton extends StatelessWidget {
     required this.text,
     required this.onPressed,
     this.kind = NdButtonKind.normal,
-    this.height = 38,
-    this.fontSize = 14,
+    this.height = 32,
+    this.fontSize = 13,
     this.block = false,
     this.icon,
     this.busy = false,
@@ -131,7 +137,7 @@ class NdButton extends StatelessWidget {
     this.block = false,
     this.icon,
     this.busy = false,
-  })  : height = 30,
+  })  : height = 26,
         fontSize = 12,
         super(key: key);
 
@@ -159,7 +165,7 @@ class NdButton extends StatelessWidget {
         border = c.line2;
         break;
     }
-    final radius = BorderRadius.circular(height <= 30 ? 7 : 9);
+    final radius = BorderRadius.circular(height <= 28 ? 6 : 7);
     final content = Row(
       mainAxisSize: block ? MainAxisSize.max : MainAxisSize.min,
       mainAxisAlignment: MainAxisAlignment.center,
@@ -171,14 +177,14 @@ class NdButton extends StatelessWidget {
             child: CircularProgressIndicator(strokeWidth: 2, color: fg),
           ).marginOnlyRight(8)
         else if (icon != null)
-          Icon(icon, size: fontSize + 4, color: fg).marginOnlyRight(6),
+          Icon(icon, size: fontSize + 2, color: fg).marginOnlyRight(6),
         Flexible(
           child: Text(
             text,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-                fontSize: fontSize, fontWeight: FontWeight.w600, color: fg),
+                fontSize: fontSize, fontWeight: FontWeight.w500, color: fg),
           ),
         ),
       ],
@@ -194,7 +200,7 @@ class NdButton extends StatelessWidget {
           onTap: onPressed,
           child: Container(
             height: height,
-            padding: EdgeInsets.symmetric(horizontal: height <= 30 ? 10 : 16),
+            padding: EdgeInsets.symmetric(horizontal: height <= 28 ? 10 : 14),
             child: content,
           ),
         ),
@@ -213,7 +219,7 @@ class NdBox extends StatelessWidget {
   final Widget child;
   final EdgeInsets padding;
   const NdBox(
-      {Key? key, required this.child, this.padding = const EdgeInsets.all(22)})
+      {Key? key, required this.child, this.padding = const EdgeInsets.all(20)})
       : super(key: key);
 
   @override
@@ -224,7 +230,7 @@ class NdBox extends StatelessWidget {
       decoration: BoxDecoration(
         color: c.canvas,
         border: Border.all(color: c.line),
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: child,
     );
@@ -283,7 +289,7 @@ class NdOsBadge extends StatelessWidget {
   final bool online;
   final double size;
   const NdOsBadge(
-      {Key? key, required this.platform, required this.online, this.size = 26})
+      {Key? key, required this.platform, required this.online, this.size = 24})
       : super(key: key);
 
   @override
@@ -308,7 +314,7 @@ class NdSquareIcon extends StatelessWidget {
   final Color color;
   final double size;
   const NdSquareIcon(
-      {Key? key, required this.icon, required this.color, this.size = 26})
+      {Key? key, required this.icon, required this.color, this.size = 24})
       : super(key: key);
 
   @override
@@ -363,6 +369,35 @@ class NdErrorText extends StatelessWidget {
             child: NdButton.small(text: actionText, onPressed: onAction),
           ),
       ],
+    );
+  }
+}
+
+/// macOS 风格的小号开关（系统设置里的 toggle 尺寸，约 36×22）。
+/// 用 Flutter 自带的 CupertinoSwitch，不引入新依赖；Windows/Linux 同样可用。
+class NdSwitch extends StatelessWidget {
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+  const NdSwitch({Key? key, required this.value, required this.onChanged})
+      : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = NdPalette.of(context);
+    return SizedBox(
+      width: 36,
+      height: 22,
+      child: FittedBox(
+        fit: BoxFit.contain,
+        child: CupertinoSwitch(
+          value: value,
+          onChanged: onChanged,
+          activeTrackColor: c.p,
+          inactiveTrackColor: c.dark
+              ? Colors.white.withValues(alpha: 0.16)
+              : const Color(0xFFDADDE2),
+        ),
+      ),
     );
   }
 }

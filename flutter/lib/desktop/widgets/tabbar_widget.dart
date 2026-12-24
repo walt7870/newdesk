@@ -1085,15 +1085,21 @@ class _TabState extends State<_Tab> with RestorationMixin {
         widget.selectedIcon != null && widget.unselectedIcon != null;
     bool isSelected = widget.index == widget.selected;
 
+    // 主窗口的「主页 / 设置」标签按 macOS 标签栏：单色小图标、12pt 文字。
+    final isMain = widget.tabType == DesktopTabType.main;
     final icon = Offstage(
         offstage: !showIcon,
         child: Icon(
           isSelected ? widget.selectedIcon : widget.unselectedIcon,
-          size: _kIconSize,
-          color: isSelected
-              ? MyTheme.tabbar(context).selectedTabIconColor
-              : MyTheme.tabbar(context).unSelectedTabIconColor,
-        ).paddingOnly(right: 5));
+          size: isMain ? 14 : _kIconSize,
+          color: isMain
+              ? (isSelected
+                  ? MyTheme.tabbar(context).selectedTextColor
+                  : MyTheme.tabbar(context).unSelectedTextColor)
+              : (isSelected
+                  ? MyTheme.tabbar(context).selectedTabIconColor
+                  : MyTheme.tabbar(context).unSelectedTabIconColor),
+        ).paddingOnly(right: isMain ? 6 : 5));
     final labelWidget = Obx(() {
       return ConstrainedBox(
           constraints: BoxConstraints(maxWidth: widget.maxLabelWidth ?? 200),
@@ -1106,6 +1112,8 @@ class _TabState extends State<_Tab> with RestorationMixin {
                   : widget.label.value,
               textAlign: TextAlign.center,
               style: TextStyle(
+                  fontSize: isMain ? 12 : null,
+                  fontWeight: isMain && isSelected ? FontWeight.w500 : null,
                   color: isSelected
                       ? MyTheme.tabbar(context).selectedTextColor
                       : MyTheme.tabbar(context).unSelectedTextColor),
@@ -1472,8 +1480,8 @@ class TabbarTheme extends ThemeExtension<TabbarTheme> {
   static const light = TabbarTheme(
       selectedTabIconColor: MyTheme.accent,
       unSelectedTabIconColor: Color.fromARGB(255, 162, 203, 241),
-      selectedTextColor: Colors.black,
-      unSelectedTextColor: Color.fromARGB(255, 112, 112, 112),
+      selectedTextColor: Color(0xFF1B2129),
+      unSelectedTextColor: Color(0xFF6E7681),
       selectedIconColor: Color.fromARGB(255, 26, 26, 26),
       unSelectedIconColor: Color.fromARGB(255, 96, 96, 96),
       dividerColor: Color.fromARGB(255, 238, 238, 238),

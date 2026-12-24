@@ -249,9 +249,10 @@ class MyTheme {
   MyTheme._();
 
   static const Color grayBg = Color(0xFFEFEFF2);
-  static const Color accent = Color(0xFF0071FF);
-  static const Color accent50 = Color(0x770071FF);
-  static const Color accent80 = Color(0xAA0071FF);
+  // NewDesk 品牌色 #0A6CFF。
+  static const Color accent = Color(0xFF0A6CFF);
+  static const Color accent50 = Color(0x770A6CFF);
+  static const Color accent80 = Color(0xAA0A6CFF);
   static const Color canvasColor = Color(0xFF212121);
   static const Color border = Color(0xFFCCCCCC);
   static const Color idColor = Color(0xFF00B6F0);
@@ -311,6 +312,15 @@ class MyTheme {
       waitDuration: Duration(seconds: 1, milliseconds: 500),
     );
   }
+
+  // Desktop buttons follow macOS push-button metrics: 30 high, 13pt medium,
+  // 6px corners. Mobile keeps the Material defaults.
+  static final bool _deskBtn = isDesktop || isWebDesktop;
+  static Size? get _deskBtnMinSize => _deskBtn ? const Size(64, 30) : null;
+  static TextStyle? get _deskBtnText => _deskBtn
+      ? const TextStyle(fontSize: 13, fontWeight: FontWeight.w500)
+      : null;
+  static double get _deskBtnRadius => _deskBtn ? 6.0 : 8.0;
 
   // Dialogs
   static const double dialogPadding = 24;
@@ -383,7 +393,8 @@ class MyTheme {
       backgroundColor: Colors.white,
       elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18.0),
+        borderRadius: BorderRadius.circular(
+            (isDesktop || isWebDesktop) ? 12.0 : 18.0),
         side: BorderSide(
           width: 1,
           color: grayBg,
@@ -423,7 +434,7 @@ class MyTheme {
             style: TextButton.styleFrom(
               splashFactory: NoSplash.splashFactory,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18.0),
+                borderRadius: BorderRadius.circular(6.0),
               ),
             ),
           )
@@ -431,8 +442,10 @@ class MyTheme {
     elevatedButtonTheme: ElevatedButtonThemeData(
       style: ElevatedButton.styleFrom(
         backgroundColor: MyTheme.accent,
+        minimumSize: _deskBtnMinSize,
+        textStyle: _deskBtnText,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(_deskBtnRadius),
         ),
       ),
     ),
@@ -440,8 +453,10 @@ class MyTheme {
       style: OutlinedButton.styleFrom(
         backgroundColor: grayBg,
         foregroundColor: Colors.black87,
+        minimumSize: _deskBtnMinSize,
+        textStyle: _deskBtnText,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(_deskBtnRadius),
         ),
       ),
     ),
@@ -482,7 +497,8 @@ class MyTheme {
       backgroundColor: Color(0xFF18191E),
       elevation: 15,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18.0),
+        borderRadius: BorderRadius.circular(
+            (isDesktop || isWebDesktop) ? 12.0 : 18.0),
         side: BorderSide(
           width: 1,
           color: Color(0xFF24252B),
@@ -527,7 +543,7 @@ class MyTheme {
               disabledForegroundColor: Colors.white70,
               foregroundColor: Colors.white70,
               shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18.0),
+                borderRadius: BorderRadius.circular(6.0),
               ),
             ),
           )
@@ -538,8 +554,10 @@ class MyTheme {
         foregroundColor: Colors.white,
         disabledForegroundColor: Colors.white70,
         disabledBackgroundColor: Colors.white10,
+        minimumSize: _deskBtnMinSize,
+        textStyle: _deskBtnText,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(_deskBtnRadius),
         ),
       ),
     ),
@@ -549,8 +567,10 @@ class MyTheme {
         side: BorderSide(color: Colors.white12, width: 0.5),
         disabledForegroundColor: Colors.white70,
         foregroundColor: Colors.white70,
+        minimumSize: _deskBtnMinSize,
+        textStyle: _deskBtnText,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8.0),
+          borderRadius: BorderRadius.circular(_deskBtnRadius),
         ),
       ),
     ),
@@ -3699,6 +3719,8 @@ class ComboBox extends StatelessWidget {
   late final String initialKey;
   late final Function(String key) onChanged;
   late final bool enabled;
+  // 紧凑尺寸（macOS 常规弹出按钮：28 高、13pt），设置页使用。
+  late final bool dense;
   late String current;
 
   ComboBox({
@@ -3708,6 +3730,7 @@ class ComboBox extends StatelessWidget {
     required this.initialKey,
     required this.onChanged,
     this.enabled = true,
+    this.dense = false,
   }) : super(key: key);
 
   @override
@@ -3720,28 +3743,33 @@ class ComboBox extends StatelessWidget {
     current = keys[index];
     return Container(
       decoration: BoxDecoration(
+        color: dense ? Theme.of(context).scaffoldBackgroundColor : null,
         border: Border.all(
           color: enabled
               ? MyTheme.color(context).border2 ?? MyTheme.border
               : MyTheme.border,
         ),
-        borderRadius:
-            BorderRadius.circular(8), //border raiuds of dropdown button
+        borderRadius: BorderRadius.circular(
+            dense ? 6 : 8), //border raiuds of dropdown button
       ),
-      height: 42, // should be the height of a TextField
+      height: dense ? 28 : 42, // should be the height of a TextField
+      alignment: dense ? Alignment.centerLeft : null,
       child: Obx(() => DropdownButton<String>(
             isExpanded: true,
+            isDense: dense,
             value: ref.value,
-            elevation: 16,
+            elevation: dense ? 8 : 16,
+            borderRadius: dense ? BorderRadius.circular(8) : null,
             underline: Container(),
             style: TextStyle(
+                fontSize: dense ? 13 : null,
                 color: enabled
                     ? Theme.of(context).textTheme.titleMedium?.color
                     : disabledTextColor(context, enabled)),
-            icon: const Icon(
-              Icons.expand_more_sharp,
-              size: 20,
-            ).marginOnly(right: 15),
+            icon: Icon(
+              dense ? Icons.unfold_more_rounded : Icons.expand_more_sharp,
+              size: dense ? 15 : 20,
+            ).marginOnly(right: dense ? 6 : 15),
             onChanged: enabled
                 ? (String? newValue) {
                     if (newValue != null && newValue != ref.value) {
@@ -3756,13 +3784,13 @@ class ComboBox extends StatelessWidget {
                 value: value,
                 child: Text(
                   value,
-                  style: const TextStyle(fontSize: 15),
+                  style: TextStyle(fontSize: dense ? 13 : 15),
                   overflow: TextOverflow.ellipsis,
-                ).marginOnly(left: 15),
+                ).marginOnly(left: dense ? 10 : 15),
               );
             }).toList(),
           )),
-    ).marginOnly(bottom: 5);
+    ).marginOnly(bottom: dense ? 0 : 5);
   }
 }
 
