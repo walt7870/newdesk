@@ -34,6 +34,7 @@ import 'mobile/pages/file_manager_page.dart';
 import 'mobile/pages/remote_page.dart';
 import 'mobile/pages/view_camera_page.dart';
 import 'mobile/pages/terminal_page.dart';
+import 'mobile/widgets/nd_mobile.dart';
 import 'desktop/pages/remote_page.dart' as desktop_remote;
 import 'desktop/pages/file_manager_page.dart' as desktop_file_manager;
 import 'desktop/pages/view_camera_page.dart' as desktop_view_camera;
@@ -894,9 +895,13 @@ class OverlayDialogManager {
                   ? Colors.black12
                   : Colors.black45,
               child: StatefulBuilder(builder: (context, setState) {
+                final child = builder(setState, close, overlayState.context);
                 return Listener(
                   onPointerUp: (_) => innerClicked = true,
-                  child: builder(setState, close, overlayState.context),
+                  // NewDesk：移动端弹窗与页面一样用 Material 3 主题。
+                  child: isMobile
+                      ? Theme(data: ndMobileTheme(context), child: child)
+                      : child,
                 );
               })));
     });

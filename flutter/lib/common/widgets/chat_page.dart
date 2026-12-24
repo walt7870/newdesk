@@ -172,10 +172,42 @@ class ChatPage extends StatelessWidget implements PageShape {
                   ).workaroundFreezeLinuxMint();
                   return SelectionArea(child: chat);
                 }),
+                // NewDesk：手机「聊天消息」页还没有任何会话时，说明这里能做什么。
+                if (type == ChatPageType.mobileMain &&
+                    readOnly &&
+                    (chatModel.messages[chatModel.currentKey]?.chatMessages
+                            .isEmpty ??
+                        true))
+                  Positioned.fill(child: _emptyHint(context)),
               ],
             ).paddingOnly(bottom: 8);
           },
         ),
+      ),
+    );
+  }
+
+  Widget _emptyHint(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return IgnorePointer(
+      child: Container(
+        color: Theme.of(context).scaffoldBackgroundColor,
+        alignment: Alignment.center,
+        padding: const EdgeInsets.symmetric(horizontal: 40),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          Icon(Icons.forum_outlined, size: 48, color: cs.outline),
+          const SizedBox(height: 16),
+          Text('还没有聊天消息',
+              style: Theme.of(context).textTheme.titleMedium,
+              textAlign: TextAlign.center),
+          const SizedBox(height: 8),
+          Text('连接别的设备时，或别人连上这台手机时，可以在这里和对方发消息。',
+              style: Theme.of(context)
+                  .textTheme
+                  .bodyMedium
+                  ?.copyWith(color: cs.onSurfaceVariant),
+              textAlign: TextAlign.center),
+        ]),
       ),
     );
   }

@@ -22,6 +22,7 @@ import 'package:flutter/material.dart';
 
 import '../../common.dart';
 import '../../common/widgets/keyboard_shortcuts/page_body.dart';
+import '../widgets/nd_mobile.dart';
 
 class MobileKeyboardShortcutsPage extends StatefulWidget {
   const MobileKeyboardShortcutsPage({Key? key}) : super(key: key);
@@ -37,6 +38,11 @@ class _MobileKeyboardShortcutsPageState
 
   @override
   Widget build(BuildContext context) {
+    // NewDesk：与设置页一样套用移动端 Material 3 主题。
+    return NdMobileTheme(child: Builder(builder: _buildPage));
+  }
+
+  Widget _buildPage(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
       appBar: AppBar(
