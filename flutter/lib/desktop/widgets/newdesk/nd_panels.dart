@@ -284,8 +284,8 @@ class NdWelcomePanel extends StatelessWidget {
           builder: (context, _) => NdButton(
             text: '用统一登录登录',
             kind: NdButtonKind.primary,
-            height: 46,
-            fontSize: 15,
+            height: 38,
+            fontSize: 14,
             busy: login.inProgress,
             onPressed: login.inProgress ? null : onLogin,
           ),
@@ -999,7 +999,7 @@ class _NdAssistPanelState extends State<NdAssistPanel> {
           Row(children: [
             Expanded(
               child: SizedBox(
-                height: 46,
+                height: 38,
                 child: TextField(
                   controller: _idController,
                   focusNode: _focus,
@@ -1007,19 +1007,19 @@ class _NdAssistPanelState extends State<NdAssistPanel> {
                   enableSuggestions: false,
                   keyboardType: TextInputType.visiblePassword,
                   inputFormatters: [IDTextInputFormatter()],
-                  style: TextStyle(fontSize: 15, color: c.t1),
+                  style: TextStyle(fontSize: 14, color: c.t1),
                   decoration: InputDecoration(
                     hintText: '对方的设备 ID',
                     hintStyle: TextStyle(color: c.t3),
                     filled: true,
                     fillColor: c.canvas,
                     contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 14, vertical: 12),
+                        horizontal: 12, vertical: 9),
                     enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(7),
                         borderSide: BorderSide(color: c.line2)),
                     focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(9),
+                        borderRadius: BorderRadius.circular(7),
                         borderSide: BorderSide(color: c.p, width: 1.5)),
                   ),
                   onSubmitted: (_) => _connect(),
@@ -1030,7 +1030,7 @@ class _NdAssistPanelState extends State<NdAssistPanel> {
             NdButton(
                 text: '连接',
                 kind: NdButtonKind.primary,
-                height: 46,
+                height: 38,
                 onPressed: () => _connect()),
           ]),
           AnimatedBuilder(

@@ -149,21 +149,21 @@ class _NdSidebarState extends State<NdSidebar> {
       borderRadius: BorderRadius.circular(8),
       onTap: onToggle,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
         child: Row(
           children: [
-            Icon(icon, size: 18, color: c.t2),
-            const SizedBox(width: 10),
+            Icon(icon, size: 15, color: c.t3),
+            const SizedBox(width: 8),
             Expanded(
               child: Text(title,
                   style: TextStyle(
-                      fontSize: 14, fontWeight: FontWeight.w600, color: c.t1)),
+                      fontSize: 12, fontWeight: FontWeight.w600, color: c.t3)),
             ),
             Icon(
                 expanded
                     ? Icons.keyboard_arrow_up_rounded
                     : Icons.keyboard_arrow_down_rounded,
-                size: 18,
+                size: 16,
                 color: c.t3),
           ],
         ),
@@ -183,12 +183,12 @@ class _NdSidebarState extends State<NdSidebar> {
     final c = NdPalette.of(context);
     Widget w = Material(
       color: selected ? c.sel : Colors.transparent,
-      borderRadius: BorderRadius.circular(9),
+      borderRadius: BorderRadius.circular(7),
       child: InkWell(
-        borderRadius: BorderRadius.circular(9),
+        borderRadius: BorderRadius.circular(7),
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 7, 10, 7),
+          padding: const EdgeInsets.fromLTRB(14, 5, 10, 5),
           child: Row(
             children: [
               leading,
@@ -197,7 +197,10 @@ class _NdSidebarState extends State<NdSidebar> {
                 child: Text(label,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, color: dim ? c.t3 : c.t1)),
+                    style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
+                        color: dim ? c.t3 : c.t1)),
               ),
               if (trailing != null) ...[const SizedBox(width: 8), trailing],
             ],

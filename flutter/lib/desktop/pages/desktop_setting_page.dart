@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/common/widgets/audio_input.dart';
@@ -27,19 +29,21 @@ import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
+import '../widgets/newdesk/nd_style.dart';
 
-const double _kTabWidth = 200;
-const double _kTabHeight = 42;
-const double _kCardFixedWidth = 540;
-const double _kCardLeftMargin = 15;
-const double _kContentHMargin = 15;
-const double _kContentHSubMargin = _kContentHMargin + 33;
-const double _kCheckBoxLeftMargin = 10;
-const double _kRadioLeftMargin = 10;
+// 尺寸参照 macOS 系统设置：侧栏 220、行高约 30，正文 13pt，右侧为分组表单。
+const double _kTabWidth = 220;
+const double _kTabHeight = 30;
+const double _kCardFixedWidth = 620;
+const double _kCardLeftMargin = 24;
+// 分组容器自己留了左右内边距，组内控件不再额外缩进；子选项缩进 22。
+const double _kContentHMargin = 0;
+const double _kContentHSubMargin = _kContentHMargin + 22;
+const double _kCheckBoxLeftMargin = 0;
+const double _kRadioLeftMargin = 0;
 const double _kListViewBottomMargin = 15;
-const double _kTitleFontSize = 20;
-const double _kContentFontSize = 15;
-const Color _accentColor = MyTheme.accent;
+const double _kTitleFontSize = 13;
+const double _kContentFontSize = 13;
 const String _kSettingPageControllerTag = 'settingPageController';
 const String _kSettingPageTabKeyTag = 'settingPageTabKey';
 
@@ -48,7 +52,10 @@ class _TabInfo {
   late final String label;
   late final IconData unselected;
   late final IconData selected;
-  _TabInfo(this.key, this.label, this.unselected, this.selected);
+  // 侧栏圆角方块图标的底色（系统设置的彩色图标）。
+  late final Color color;
+  _TabInfo(this.key, this.label, this.unselected, this.selected,
+      [this.color = const Color(0xFF8E8E93)]);
 }
 
 enum SettingsTabKey {
@@ -188,32 +195,33 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     for (final tab in DesktopSettingPage.tabKeys) {
       switch (tab) {
         case SettingsTabKey.general:
-          settingTabs.add(_TabInfo(
-              tab, 'General', Icons.settings_outlined, Icons.settings));
+          settingTabs.add(_TabInfo(tab, 'General', Icons.settings_outlined,
+              Icons.settings_rounded, const Color(0xFF8E8E93)));
           break;
         case SettingsTabKey.safety:
-          settingTabs.add(_TabInfo(tab, 'Security',
-              Icons.enhanced_encryption_outlined, Icons.enhanced_encryption));
+          settingTabs.add(_TabInfo(tab, 'Security', Icons.lock_outline,
+              Icons.lock_rounded, const Color(0xFF5E5CE6)));
           break;
         case SettingsTabKey.network:
-          settingTabs
-              .add(_TabInfo(tab, 'Network', Icons.link_outlined, Icons.link));
+          settingTabs.add(_TabInfo(tab, 'Network', Icons.language_outlined,
+              Icons.language_rounded, const Color(0xFF0A6CFF)));
           break;
         case SettingsTabKey.display:
           settingTabs.add(_TabInfo(tab, 'Display',
-              Icons.desktop_windows_outlined, Icons.desktop_windows));
+              Icons.desktop_windows_outlined, Icons.desktop_windows_rounded,
+              const Color(0xFF30A6D6)));
           break;
         case SettingsTabKey.account:
-          settingTabs.add(
-              _TabInfo(tab, 'Account', Icons.person_outline, Icons.person));
+          settingTabs.add(_TabInfo(tab, 'Account', Icons.person_outline,
+              Icons.person_rounded, const Color(0xFFF08A24)));
           break;
         case SettingsTabKey.printer:
-          settingTabs
-              .add(_TabInfo(tab, 'Printer', Icons.print_outlined, Icons.print));
+          settingTabs.add(_TabInfo(tab, 'Printer', Icons.print_outlined,
+              Icons.print_rounded, const Color(0xFF8E8E93)));
           break;
         case SettingsTabKey.about:
-          settingTabs
-              .add(_TabInfo(tab, 'About', Icons.info_outline, Icons.info));
+          settingTabs.add(_TabInfo(tab, 'About', Icons.info_outline,
+              Icons.info_rounded, const Color(0xFF8E8E93)));
           break;
       }
     }
@@ -276,43 +284,52 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Scaffold(
-      backgroundColor: Theme.of(context).colorScheme.background,
-      body: _buildBlock(
-        children: <Widget>[
-          SizedBox(
-            width: _kTabWidth,
-            child: Column(
-              children: [
-                _header(context),
-                Flexible(child: _listView(tabs: _settingTabs())),
-              ],
-            ),
-          ),
-          const VerticalDivider(width: 1),
-          Expanded(
-            child: Container(
-              color: Theme.of(context).scaffoldBackgroundColor,
-              child: PageView(
-                controller: controller,
-                physics: NeverScrollableScrollPhysics(),
-                children: _children(),
+    final pal = NdPalette.of(context);
+    return Theme(
+      data: _settingsTheme(context),
+      child: Scaffold(
+        backgroundColor: pal.canvas,
+        body: _buildBlock(
+          children: <Widget>[
+            Container(
+              width: _kTabWidth,
+              decoration: BoxDecoration(
+                color: pal.side,
+                border: Border(right: BorderSide(color: pal.line)),
+              ),
+              child: Column(
+                children: [
+                  _header(context),
+                  Flexible(child: _listView(tabs: _settingTabs())),
+                ],
               ),
             ),
-          )
-        ],
+            Expanded(
+              child: Container(
+                color: pal.canvas,
+                child: PageView(
+                  controller: controller,
+                  physics: NeverScrollableScrollPhysics(),
+                  children: _children(),
+                ),
+              ),
+            )
+          ],
+        ),
       ),
     );
   }
 
   Widget _header(BuildContext context) {
+    final pal = NdPalette.of(context);
+    // 标签栏已经写着「设置」，这里只放一个小号的次级标题，不再用大号蓝字。
     final settingsText = Text(
       translate('Settings'),
       textAlign: TextAlign.left,
-      style: const TextStyle(
-        color: _accentColor,
-        fontSize: _kTitleFontSize,
-        fontWeight: FontWeight.w400,
+      style: TextStyle(
+        color: pal.t3,
+        fontSize: 12,
+        fontWeight: FontWeight.w600,
       ),
     );
     return Row(
@@ -336,9 +353,12 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
           ).marginOnly(left: 20),
         if (!isWeb)
           SizedBox(
-            height: 62,
-            child: settingsText,
-          ).marginOnly(left: 20, top: 10),
+            height: 40,
+            child: Align(
+              alignment: Alignment.bottomLeft,
+              child: settingsText,
+            ),
+          ).marginOnly(left: 20, bottom: 6),
         const Spacer(),
       ],
     );
@@ -348,49 +368,146 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
     final scrollController = ScrollController();
     return ListView(
       controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
       children: tabs.map((tab) => _listItem(tab: tab)).toList(),
     );
   }
 
+  // 侧栏项：照 macOS 系统设置，彩色圆角方块图标 + 13pt 文字，选中项整行圆角高亮。
   Widget _listItem({required _TabInfo tab}) {
     return Obx(() {
+      final pal = NdPalette.of(context);
       bool selected = tab.key == selectedTab.value;
-      return SizedBox(
-        width: _kTabWidth,
-        height: _kTabHeight,
-        child: InkWell(
-          onTap: () {
-            if (selectedTab.value != tab.key) {
-              int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
-              if (index == -1) {
-                return;
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 2),
+        child: Material(
+          color: selected ? pal.sel : Colors.transparent,
+          borderRadius: BorderRadius.circular(7),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(7),
+            hoverColor: pal.sel.withValues(alpha: 0.5),
+            onTap: () {
+              if (selectedTab.value != tab.key) {
+                int index = DesktopSettingPage.tabKeys.indexOf(tab.key);
+                if (index == -1) {
+                  return;
+                }
+                controller.jumpToPage(index);
               }
-              controller.jumpToPage(index);
-            }
-            selectedTab.value = tab.key;
-          },
-          child: Row(children: [
-            Container(
-              width: 4,
-              height: _kTabHeight * 0.7,
-              color: selected ? _accentColor : null,
+              selectedTab.value = tab.key;
+            },
+            child: SizedBox(
+              height: _kTabHeight,
+              child: Row(children: [
+                NdSquareIcon(icon: tab.selected, color: tab.color, size: 20)
+                    .marginOnly(left: 8, right: 9),
+                Expanded(
+                  child: Text(
+                    translate(tab.label),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                        color: pal.t1,
+                        fontWeight:
+                            selected ? FontWeight.w500 : FontWeight.w400,
+                        fontSize: _kContentFontSize),
+                  ),
+                ),
+              ]),
             ),
-            Icon(
-              selected ? tab.selected : tab.unselected,
-              color: selected ? _accentColor : null,
-              size: 20,
-            ).marginOnly(left: 13, right: 10),
-            Text(
-              translate(tab.label),
-              style: TextStyle(
-                  color: selected ? _accentColor : null,
-                  fontWeight: FontWeight.w400,
-                  fontSize: _kContentFontSize),
-            ),
-          ]),
+          ),
         ),
       );
     });
+  }
+
+  /// 设置页局部主题：控件收紧到 macOS 常规尺寸（13pt 正文、紧凑的复选/单选、
+  /// 28 高的扁平按钮、细边输入框）。只作用于设置页，不影响远程窗口和移动端。
+  ThemeData _settingsTheme(BuildContext context) {
+    final theme = Theme.of(context);
+    final pal = NdPalette.of(context);
+    const compact = VisualDensity(horizontal: -4, vertical: -4);
+    final radius6 = BorderRadius.circular(6);
+    WidgetStateProperty<Color?> fill(Color on, Color off) =>
+        WidgetStateProperty.resolveWith((states) {
+          final selected = states.contains(WidgetState.selected);
+          if (states.contains(WidgetState.disabled)) {
+            return (selected ? on : off).withValues(alpha: 0.4);
+          }
+          return selected ? on : off;
+        });
+    return theme.copyWith(
+      textTheme: theme.textTheme.copyWith(
+        bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+        titleMedium: theme.textTheme.titleMedium?.copyWith(fontSize: 13),
+        bodySmall: theme.textTheme.bodySmall?.copyWith(fontSize: 12),
+      ),
+      checkboxTheme: theme.checkboxTheme.copyWith(
+        visualDensity: compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        shape: const RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(Radius.circular(4))),
+        side: WidgetStateBorderSide.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return const BorderSide(color: Colors.transparent, width: 0);
+          }
+          return BorderSide(color: pal.line2, width: 1.2);
+        }),
+        fillColor: fill(pal.p, Colors.transparent),
+      ),
+      radioTheme: theme.radioTheme.copyWith(
+        visualDensity: compact,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        fillColor: fill(pal.p, pal.line2),
+      ),
+      elevatedButtonTheme: ElevatedButtonThemeData(
+        style: ElevatedButton.styleFrom(
+          elevation: 0,
+          backgroundColor: pal.p,
+          foregroundColor: Colors.white,
+          disabledBackgroundColor: pal.p.withValues(alpha: 0.4),
+          disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
+          minimumSize: const Size(0, 28),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: radius6),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          backgroundColor: pal.canvas,
+          foregroundColor: pal.t1,
+          side: BorderSide(color: pal.line2),
+          minimumSize: const Size(0, 28),
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w500),
+          shape: RoundedRectangleBorder(borderRadius: radius6),
+        ),
+      ),
+      inputDecorationTheme: theme.inputDecorationTheme.copyWith(
+        isDense: true,
+        filled: true,
+        fillColor: pal.canvas,
+        contentPadding:
+            const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+        border: OutlineInputBorder(
+            borderRadius: radius6, borderSide: BorderSide(color: pal.line2)),
+        enabledBorder: OutlineInputBorder(
+            borderRadius: radius6, borderSide: BorderSide(color: pal.line2)),
+        disabledBorder: OutlineInputBorder(
+            borderRadius: radius6, borderSide: BorderSide(color: pal.line)),
+        focusedBorder: OutlineInputBorder(
+            borderRadius: radius6,
+            borderSide: BorderSide(color: pal.p, width: 1.5)),
+      ),
+      dividerColor: pal.line,
+      listTileTheme: theme.listTileTheme.copyWith(
+        dense: true,
+        visualDensity: compact,
+      ),
+    );
   }
 }
 
@@ -417,7 +534,11 @@ class _GeneralState extends State<_General> {
       children: [
         if (!isWeb) service(),
         theme(),
-        _Card(title: 'Language', children: [language()]),
+        _Card(title: '', children: [
+          _FormRow(context,
+              label: 'Language',
+              control: SizedBox(width: 220, child: language()))
+        ]),
         if (!isWeb) hwcodec(),
         if (!isWeb) audio(context),
         if (!isWeb) record(context),
@@ -507,16 +628,20 @@ class _GeneralState extends State<_General> {
       }
 
       return _Card(title: 'Service', children: [
-        _Button(serviceStop.value ? 'Start' : 'Stop', () {
-          () async {
-            serviceBtnEnabled.value = false;
-            await start_service(serviceStop.value);
-            // enable the button after 1 second
-            Future.delayed(const Duration(seconds: 1), () {
-              serviceBtnEnabled.value = true;
-            });
-          }();
-        }, enabled: serviceBtnEnabled.value)
+        _FormRow(context,
+            label: serviceStop.value
+                ? 'Service is not running'
+                : 'Service is running',
+            control: _Button(serviceStop.value ? 'Start' : 'Stop', () {
+              () async {
+                serviceBtnEnabled.value = false;
+                await start_service(serviceStop.value);
+                // enable the button after 1 second
+                Future.delayed(const Duration(seconds: 1), () {
+                  serviceBtnEnabled.value = true;
+                });
+              }();
+            }, enabled: serviceBtnEnabled.value))
       ]);
     });
   }
@@ -789,6 +914,7 @@ class _GeneralState extends State<_General> {
 
     builder(devices, currentDevice, setDevice) {
       final child = ComboBox(
+        dense: true,
         keys: devices,
         values: devices,
         initialKey: currentDevice,
@@ -797,7 +923,11 @@ class _GeneralState extends State<_General> {
           setState(() {});
         },
       ).marginOnly(left: _kContentHMargin);
-      return _Card(title: 'Audio Input Device', children: [child]);
+      return _Card(title: '', children: [
+        _FormRow(context,
+            label: 'Audio Input Device',
+            control: SizedBox(width: 220, child: child))
+      ]);
     }
 
     return AudioInput(builder: builder, isCm: false, isVoiceCall: false);
@@ -918,6 +1048,7 @@ class _GeneralState extends State<_General> {
       }
       final isOptFixed = isOptionFixed(kCommConfKeyLang);
       return ComboBox(
+        dense: true,
         keys: keys,
         values: values,
         initialKey: currentKey,
@@ -1238,6 +1369,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
 
       return _Card(title: 'Permissions', children: [
         ComboBox(
+        dense: true,
             keys: [
               defaultOptionAccessMode,
               'full',
@@ -1430,6 +1562,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
           final isApproveModeFixed = isOptionFixed(kOptionApproveMode);
           return _Card(title: 'Password', children: [
             ComboBox(
+        dense: true,
               enabled: !locked && !isApproveModeFixed,
               keys: modeKeys,
               values: modeValues,
@@ -1890,17 +2023,23 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
               style: TextStyle(fontSize: _kContentFontSize),
             );
 
+      final pal = NdPalette.of(context);
+      // 可点进去的行（服务器、代理）在右侧给一个 › ，和 macOS 系统设置一致。
       return ListTile(
-        leading: Icon(icon, color: _accentColor),
+        leading: Icon(icon, size: 18, color: pal.t2),
         title: titleWidget,
         enabled: !locked,
         onTap: onTap,
-        trailing: trailing,
+        trailing: trailing ??
+            (onTap != null
+                ? Icon(Icons.chevron_right_rounded, size: 18, color: pal.t3)
+                : null),
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(6),
         ),
-        contentPadding: EdgeInsets.symmetric(horizontal: 16),
+        contentPadding: EdgeInsets.symmetric(horizontal: 4),
         minLeadingWidth: 0,
+        minTileHeight: 30,
         horizontalTitleGap: 10,
       );
     }
@@ -1912,7 +2051,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
           title: title,
           showTooltip: true,
           tooltipMessage: tooltipMessage,
-          trailing: Switch(
+          trailing: NdSwitch(
             value: mainGetBoolOptionSync(optionKey),
             onChanged: locked || isOptionFixed(optionKey)
                 ? null
@@ -1925,7 +2064,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
 
     final outgoingOnly = bind.isOutgoingOnly();
 
-    final divider = const Divider(height: 1, indent: 16, endIndent: 16);
+    final divider = const Divider(height: 1, indent: 32, endIndent: 0);
     return _Card(
       title: 'Network',
       children: [
@@ -1977,7 +2116,7 @@ class _NetworkState extends State<_Network> with AutomaticKeepAliveClientMixin {
                               showTooltip: true,
                               tooltipMessage:
                                   '${translate('disable-udp-tip')}\n\n${translate('server-oss-not-support-tip')}',
-                              trailing: Switch(
+                              trailing: NdSwitch(
                                 value: bind.mainGetOptionSync(
                                         key: kOptionDisableUdp) ==
                                     'Y',
@@ -2174,6 +2313,7 @@ class _DisplayState extends State<_Display> {
   Widget keyboardMode() {
     return _Card(title: 'Keyboard mode', children: [
       ComboBox(
+        dense: true,
         keys: [kKeyMapMode, kKeyTranslateMode, kKeyLegacyMode],
         values: [
           translate('Map mode'),
@@ -2331,7 +2471,7 @@ class _AccountState extends State<_Account> {
     return ListView(
       controller: scrollController,
       children: [
-        _Card(title: 'Account', children: [accountAction(), useInfo()]),
+        _Card(title: 'Account', children: [useInfo(), accountAction()]),
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
@@ -2349,14 +2489,11 @@ class _AccountState extends State<_Account> {
   }
 
   Widget useInfo() {
+    // 已登录时在分组第一行显示头像、名字和用户名；不再在组里再套一层卡片。
     return Obx(() => Offstage(
           offstage: gFFI.userModel.userName.value.isEmpty,
-          child: Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: Theme.of(context).colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(10),
-            ),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 2),
             child: Builder(builder: (context) {
               final avatarWidget = _buildUserAvatar();
               return Row(
@@ -2372,7 +2509,7 @@ class _AccountState extends State<_Account> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 16,
+                            fontSize: 14,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
@@ -2396,7 +2533,7 @@ class _AccountState extends State<_Account> {
               );
             }),
           ),
-        )).marginOnly(left: 18, top: 16);
+        ));
   }
 
   Widget? _buildUserAvatar() {
@@ -2405,7 +2542,7 @@ class _AccountState extends State<_Account> {
         bind.mainResolveAvatarUrl(avatar: gFFI.userModel.avatar.value);
     return buildAvatarWidget(
       avatar: avatar,
-      size: 44,
+      size: 36,
     );
   }
 }
@@ -2587,6 +2724,7 @@ class __PrinterState extends State<_Printer> {
           onChanged: onRadioChanged),
       if (printerOptions.printerNames.isNotEmpty)
         ComboBox(
+        dense: true,
           initialKey: printerOptions.printerName,
           keys: printerOptions.printerNames,
           values: printerOptions.printerNames,
@@ -2637,76 +2775,72 @@ class _AboutState extends State<_About> {
       final buildDate = data['buildDate'].toString();
       final fingerprint = data['fingerprint'].toString();
       final myId = data['myId'].toString();
-      const linkStyle = TextStyle(decoration: TextDecoration.underline);
       final scrollController = ScrollController();
+      final pal = NdPalette.of(context);
+      // 关于页按 macOS「关于本机」的表单排：左边字段名，右边可选中的值。
+      Widget info(String label, String value) => _FormRow(context,
+          label: label,
+          control: Flexible(
+            flex: 2,
+            child: Align(
+              alignment: Alignment.centerRight,
+              child: SelectionArea(
+                child: Text(value,
+                    textAlign: TextAlign.right,
+                    style: TextStyle(fontSize: 13, color: pal.t2)),
+              ),
+            ),
+          ));
+      Widget link(String label, String url) => InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => launchUrlString(url),
+            child: _FormRow(context,
+                label: label,
+                control: Icon(Icons.open_in_new_rounded,
+                    size: 15, color: pal.t3)),
+          );
       return SingleChildScrollView(
         controller: scrollController,
-        child: _Card(title: translate('About RustDesk'), children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              const SizedBox(
-                height: 8.0,
-              ),
-              SelectionArea(
-                  child: Text('${translate('Version')}: $version')
-                      .marginSymmetric(vertical: 4.0)),
-              SelectionArea(
-                  child: Text('${translate('Build Date')}: $buildDate')
-                      .marginSymmetric(vertical: 4.0)),
-              if (!isWeb)
-                SelectionArea(
-                    child: Text('${translate('Fingerprint')}: $fingerprint')
-                        .marginSymmetric(vertical: 4.0)),
-              SelectionArea(
-                  child: Text('${translate('ID')}: $myId')
-                      .marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com/privacy.html');
-                  },
-                  child: Text(
-                    translate('Privacy Statement'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              InkWell(
-                  onTap: () {
-                    launchUrlString('https://rustdesk.com');
-                  },
-                  child: Text(
-                    translate('Website'),
-                    style: linkStyle,
-                  ).marginSymmetric(vertical: 4.0)),
-              Container(
-                decoration: const BoxDecoration(color: Color(0xFF2c8cff)),
-                padding:
-                    const EdgeInsets.symmetric(vertical: 24, horizontal: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _Card(title: translate('About RustDesk'), children: [
+              info('Version', version),
+              info('Build Date', buildDate),
+              if (!isWeb) info('Fingerprint', fingerprint),
+              info('ID', myId),
+            ]),
+            _Card(title: '', children: [
+              link('Privacy Statement', 'https://rustdesk.com/privacy.html'),
+              link('Website', 'https://rustdesk.com'),
+            ]),
+            Align(
+              alignment: Alignment.topLeft,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
                 child: SelectionArea(
-                    child: Row(
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
-                            style: const TextStyle(color: Colors.white),
-                          ),
-                          Text(
-                            translate('Slogan_tip'),
-                            style: TextStyle(
-                                fontWeight: FontWeight.w800,
-                                color: Colors.white),
-                          )
-                        ],
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Copyright © ${DateTime.now().toString().substring(0, 4)} Purslane Tech Pte. Ltd.\n$license',
+                        style: TextStyle(
+                            fontSize: 12, height: 1.5, color: pal.t3),
                       ),
-                    ),
-                  ],
-                )),
-              ).marginSymmetric(vertical: 4.0)
-            ],
-          ).marginOnly(left: _kContentHMargin)
-        ]),
+                      Text(
+                        translate('Slogan_tip'),
+                        style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: pal.t2),
+                      ).marginOnly(top: 4),
+                    ],
+                  ),
+                ),
+              ),
+            ).marginOnly(left: _kCardLeftMargin + 4, top: 14, bottom: 20),
+          ],
+        ),
       );
     });
   }
@@ -2716,40 +2850,231 @@ class _AboutState extends State<_About> {
 
 //#region components
 
+/// macOS 分组表单（grouped form）：组标题是组外的小号次级色文字，
+/// 组本身是浅底、细边、圆角的容器，组内各行之间用细分隔线隔开。
 // ignore: non_constant_identifier_names
 Widget _Card(
     {required String title,
     required List<Widget> children,
     List<Widget>? title_suffix}) {
-  return Row(
-    children: [
-      Flexible(
-        child: SizedBox(
-          width: _kCardFixedWidth,
-          child: Card(
-            child: Column(
-              children: [
-                Row(
-                  children: [
-                    Expanded(
-                        child: Text(
-                      translate(title),
-                      textAlign: TextAlign.start,
-                      style: const TextStyle(
-                        fontSize: _kTitleFontSize,
-                      ),
-                    )),
-                    ...?title_suffix
-                  ],
-                ).marginOnly(left: _kContentHMargin, top: 10, bottom: 10),
-                ...children
-                    .map((e) => e.marginOnly(top: 4, right: _kContentHMargin)),
-              ],
-            ).marginOnly(bottom: 10),
-          ).marginOnly(left: _kCardLeftMargin, top: 15),
+  // 连续的单选项合成一行组，组内不加分隔线。
+  final rows = <Widget>[];
+  List<Widget>? radios;
+  for (final child in children) {
+    if (child is _RadioRow) {
+      (radios ??= <Widget>[]).add(child);
+      continue;
+    }
+    if (radios != null) {
+      rows.add(_radioGroup(radios));
+      radios = null;
+    }
+    rows.add(child);
+  }
+  if (radios != null) rows.add(_radioGroup(radios));
+
+  return Builder(builder: (context) {
+    final pal = NdPalette.of(context);
+    return Align(
+      alignment: Alignment.topLeft,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (title.isNotEmpty || title_suffix != null)
+              Row(
+                children: [
+                  Expanded(
+                      child: Text(
+                    translate(title),
+                    textAlign: TextAlign.start,
+                    style: TextStyle(
+                      fontSize: _kTitleFontSize,
+                      fontWeight: FontWeight.w600,
+                      color: pal.t2,
+                    ),
+                  )),
+                  ...?title_suffix
+                ],
+              ).marginOnly(left: 4, bottom: 6),
+            Container(
+              decoration: BoxDecoration(
+                color: pal.group,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: pal.line),
+              ),
+              child: _FormGroup(dividerColor: pal.line, children: rows),
+            ),
+          ],
         ),
-      ),
-    ],
+      ).marginOnly(left: _kCardLeftMargin, right: _kCardLeftMargin, top: 20),
+    );
+  });
+}
+
+Widget _radioGroup(List<Widget> radios) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: radios
+          .map((e) => Padding(
+                padding: const EdgeInsets.symmetric(vertical: 2),
+                child: e,
+              ))
+          .toList(),
+    );
+
+/// 分组容器里的纵向排列：每个可见行上下留白，相邻可见行之间画一条细分隔线。
+/// 高度为 0 的子项（Offstage、SizedBox.shrink 等隐藏项）既不占留白也不画线，
+/// 所以条件显示的选项不会留下多余的空行或重叠的分隔线。
+class _FormGroup extends MultiChildRenderObjectWidget {
+  final Color dividerColor;
+  const _FormGroup({required this.dividerColor, required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderFormGroup(dividerColor);
+
+  @override
+  void updateRenderObject(
+      BuildContext context, _RenderFormGroup renderObject) {
+    renderObject.dividerColor = dividerColor;
+  }
+}
+
+class _FormGroupParentData extends ContainerBoxParentData<RenderBox> {}
+
+class _RenderFormGroup extends RenderBox
+    with
+        ContainerRenderObjectMixin<RenderBox, _FormGroupParentData>,
+        RenderBoxContainerDefaultsMixin<RenderBox, _FormGroupParentData> {
+  _RenderFormGroup(this._dividerColor);
+
+  static const double _padH = 12;
+  static const double _padV = 7;
+
+  Color _dividerColor;
+  set dividerColor(Color v) {
+    if (v == _dividerColor) return;
+    _dividerColor = v;
+    markNeedsPaint();
+  }
+
+  final List<double> _dividers = [];
+
+  @override
+  void setupParentData(RenderBox child) {
+    if (child.parentData is! _FormGroupParentData) {
+      child.parentData = _FormGroupParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final innerWidth = math.max(0.0, constraints.maxWidth - _padH * 2);
+    final childConstraints = BoxConstraints(maxWidth: innerWidth);
+    _dividers.clear();
+    double y = 0;
+    bool any = false;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final pd = child.parentData as _FormGroupParentData;
+      child.layout(childConstraints, parentUsesSize: true);
+      if (child.size.height <= 0) {
+        pd.offset = Offset(_padH, y);
+      } else {
+        if (any) _dividers.add(y);
+        pd.offset = Offset(_padH, y + _padV);
+        y += child.size.height + _padV * 2;
+        any = true;
+      }
+      child = pd.nextSibling;
+    }
+    size = constraints.constrain(Size(constraints.maxWidth, y));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    defaultPaint(context, offset);
+    if (_dividers.isEmpty) return;
+    final paint = Paint()
+      ..color = _dividerColor
+      ..strokeWidth = 1;
+    for (final y in _dividers) {
+      final dy = offset.dy + y + 0.5;
+      context.canvas.drawLine(Offset(offset.dx + _padH, dy),
+          Offset(offset.dx + size.width - _padH, dy), paint);
+    }
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      defaultHitTestChildren(result, position: position);
+
+  @override
+  double computeMinIntrinsicWidth(double height) => 0;
+
+  @override
+  double computeMaxIntrinsicWidth(double height) {
+    double w = 0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      w = math.max(w, child.getMaxIntrinsicWidth(double.infinity));
+      child = (child.parentData as _FormGroupParentData).nextSibling;
+    }
+    return w + _padH * 2;
+  }
+
+  @override
+  double computeMinIntrinsicHeight(double width) =>
+      computeMaxIntrinsicHeight(width);
+
+  @override
+  double computeMaxIntrinsicHeight(double width) {
+    final inner = math.max(0.0, width - _padH * 2);
+    double h = 0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final ch = child.getMaxIntrinsicHeight(inner);
+      if (ch > 0) h += ch + _padV * 2;
+      child = (child.parentData as _FormGroupParentData).nextSibling;
+    }
+    return h;
+  }
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) {
+    final innerWidth = math.max(0.0, constraints.maxWidth - _padH * 2);
+    final cc = BoxConstraints(maxWidth: innerWidth);
+    double y = 0;
+    RenderBox? child = firstChild;
+    while (child != null) {
+      final ch = child.getDryLayout(cc).height;
+      if (ch > 0) y += ch + _padV * 2;
+      child = (child.parentData as _FormGroupParentData).nextSibling;
+    }
+    return constraints.constrain(Size(constraints.maxWidth, y));
+  }
+}
+
+/// 一行「左标签、右控件」的表单行。
+Widget _FormRow(BuildContext context,
+    {required String label, required Widget control, bool enabled = true}) {
+  return ConstrainedBox(
+    constraints: const BoxConstraints(minHeight: 24),
+    child: Row(
+      children: [
+        Expanded(
+          child: Text(
+            translate(label),
+            style: TextStyle(
+                fontSize: _kContentFontSize,
+                color: disabledTextColor(context, enabled)),
+          ),
+        ),
+        const SizedBox(width: 12),
+        control,
+      ],
+    ),
   );
 }
 
@@ -2799,6 +3124,8 @@ Widget _OptionCheckBox(
     enabled = false;
   }
 
+  final labelStyle = TextStyle(
+      fontSize: _kContentFontSize, color: disabledTextColor(context, enabled));
   return GestureDetector(
     child: Obx(
       () => Row(
@@ -2806,25 +3133,16 @@ Widget _OptionCheckBox(
           Checkbox(
                   value: ref.value,
                   onChanged: enabled && !isOptFixed ? onChanged : null)
-              .marginOnly(right: 5),
+              .marginOnly(right: 4),
           Offstage(
             offstage: !ref.value || checkedIcon == null,
             child: checkedIcon?.marginOnly(right: 5),
           ),
           // Without `trailing`, keep the original Expanded(Text) layout.
           if (trailing == null)
-            Expanded(
-                child: Text(
-              translate(label),
-              style: TextStyle(color: disabledTextColor(context, enabled)),
-            ))
+            Expanded(child: Text(translate(label), style: labelStyle))
           else ...[
-            Flexible(
-              child: Text(
-                translate(label),
-                style: TextStyle(color: disabledTextColor(context, enabled)),
-              ),
-            ),
+            Flexible(child: Text(translate(label), style: labelStyle)),
             trailing,
             const Spacer(),
           ],
@@ -2853,22 +3171,32 @@ Widget _Radio<T>(BuildContext context,
           }
         }
       : null;
-  return GestureDetector(
-    child: Row(
-      children: [
-        Radio<T>(value: value, groupValue: groupValue, onChanged: onChange2),
-        Expanded(
-          child: Text(translate(label),
-                  overflow: autoNewLine ? null : TextOverflow.ellipsis,
-                  style: TextStyle(
-                      fontSize: _kContentFontSize,
-                      color: disabledTextColor(context, onChange2 != null)))
-              .marginOnly(left: 5),
-        ),
-      ],
-    ).marginOnly(left: _kRadioLeftMargin),
-    onTap: () => onChange2?.call(value),
+  return _RadioRow(
+    child: GestureDetector(
+      child: Row(
+        children: [
+          Radio<T>(value: value, groupValue: groupValue, onChanged: onChange2),
+          Expanded(
+            child: Text(translate(label),
+                    overflow: autoNewLine ? null : TextOverflow.ellipsis,
+                    style: TextStyle(
+                        fontSize: _kContentFontSize,
+                        color: disabledTextColor(context, onChange2 != null)))
+                .marginOnly(left: 4),
+          ),
+        ],
+      ).marginOnly(left: _kRadioLeftMargin),
+      onTap: () => onChange2?.call(value),
+    ),
   );
+}
+
+/// 标记：`_Card` 把连续的单选项合成一组，组内不画分隔线。
+class _RadioRow extends StatelessWidget {
+  final Widget child;
+  const _RadioRow({required this.child});
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 class WaylandCard extends StatefulWidget {
@@ -3046,11 +3374,12 @@ class _WaylandCardState extends State<WaylandCard> {
 // ignore: non_constant_identifier_names
 Widget _Button(String label, Function() onPressed,
     {bool enabled = true, String? tip, ButtonStyle? style}) {
-  var button = ElevatedButton(
+  // macOS 的普通按钮是白底细边框；蓝色只留给对话框里的默认按钮。
+  var button = OutlinedButton(
     onPressed: enabled ? onPressed : null,
     child: Text(
       translate(label),
-    ).marginSymmetric(horizontal: 15),
+    ),
     style: style,
   );
   StatefulWidget child;
@@ -3059,7 +3388,7 @@ Widget _Button(String label, Function() onPressed,
   } else {
     child = Tooltip(message: translate(tip), child: button);
   }
-  return Row(children: [
+  return Row(mainAxisSize: MainAxisSize.min, children: [
     child,
   ]).marginOnly(left: _kContentHMargin);
 }
@@ -3068,11 +3397,11 @@ Widget _Button(String label, Function() onPressed,
 Widget _SubButton(String label, Function() onPressed, [bool enabled = true]) {
   return Row(
     children: [
-      ElevatedButton(
+      OutlinedButton(
         onPressed: enabled ? onPressed : null,
         child: Text(
           translate(label),
-        ).marginSymmetric(horizontal: 15),
+        ),
       ),
     ],
   ).marginOnly(left: _kContentHSubMargin);
@@ -3085,10 +3414,12 @@ Widget _SubLabeledWidget(BuildContext context, String label, Widget child,
     children: [
       Text(
         '${translate(label)}: ',
-        style: TextStyle(color: disabledTextColor(context, enabled)),
+        style: TextStyle(
+            fontSize: _kContentFontSize,
+            color: disabledTextColor(context, enabled)),
       ),
       SizedBox(
-        width: 10,
+        width: 8,
       ),
       child,
     ],
@@ -3102,24 +3433,24 @@ Widget _lock(
 ) {
   return Offstage(
       offstage: !locked,
-      child: Row(
-        children: [
-          Flexible(
-            child: SizedBox(
-              width: _kCardFixedWidth,
-              child: Card(
-                child: ElevatedButton(
-                  child: SizedBox(
-                      height: 25,
-                      child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            const Icon(
-                              Icons.security_sharp,
-                              size: 20,
-                            ),
-                            Text(translate(label)).marginOnly(left: 5),
-                          ]).marginSymmetric(vertical: 2)),
+      child: Align(
+        alignment: Alignment.topLeft,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
+          child: Builder(builder: (context) {
+            final pal = NdPalette.of(context);
+            return Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+              decoration: BoxDecoration(
+                color: pal.group,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: pal.line),
+              ),
+              child: Row(children: [
+                OutlinedButton.icon(
+                  icon: Icon(Icons.lock_outline_rounded,
+                      size: 15, color: pal.t2),
+                  label: Text(translate(label)),
                   onPressed: () async {
                     final unlockPin = bind.mainGetUnlockPin();
                     if (unlockPin.isEmpty || isUnlockPinDisabled()) {
@@ -3131,12 +3462,12 @@ Widget _lock(
                       checkUnlockPinDialog(unlockPin, onUnlock);
                     }
                   },
-                ).marginSymmetric(horizontal: 2, vertical: 4),
-              ).marginOnly(left: _kCardLeftMargin),
-            ).marginOnly(top: 10),
-          ),
-        ],
-      ));
+                ),
+              ]),
+            );
+          }),
+        ),
+      ).marginOnly(left: _kCardLeftMargin, right: _kCardLeftMargin, top: 20));
 }
 
 _LabeledTextField(
@@ -3161,7 +3492,7 @@ _LabeledTextField(
               '${translate(label)}:',
               textAlign: TextAlign.right,
               style: TextStyle(
-                fontSize: 16,
+                fontSize: 13,
                 color: disabledTextColor(context, enabled),
               ),
             ),
