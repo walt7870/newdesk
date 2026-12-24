@@ -9,7 +9,6 @@ import 'package:get/get.dart';
 import 'package:provider/provider.dart';
 import 'package:settings_ui/settings_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
-import 'package:url_launcher/url_launcher_string.dart';
 
 import '../../common.dart';
 import '../../common/widgets/dialog.dart';
@@ -39,7 +38,7 @@ class SettingsPage extends StatefulWidget implements PageShape {
   State<SettingsPage> createState() => _SettingsState();
 }
 
-const url = 'https://rustdesk.com/';
+const url = kNdWebsite;
 
 enum KeepScreenOn {
   never,
@@ -645,7 +644,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
           gFFI.invokeMethod(AndroidChannel.kSetStartOnBootOpt, toValue);
         }));
 
-    if (!bind.isCustomClient()) {
+    if (kNdCheckRustDeskUpdate && !bind.isCustomClient()) {
       enhancementsTiles.add(
         SettingsTile.switchTile(
           initialValue: _checkUpdateOnStartup,
@@ -1036,12 +1035,22 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 title: Text('${translate('Version')}: $version'),
                 value: Padding(
                   padding: EdgeInsets.symmetric(vertical: 8),
-                  child: Text('Based on RustDesk · rustdesk.com',
+                  child: Text('desk.niuwancheng.cn',
                       style: TextStyle(
                         decoration: TextDecoration.underline,
                       )),
                 ),
                 leading: Icon(Icons.info_outline)),
+            SettingsTile(
+                onPressed: (context) async {
+                  await launchUrl(Uri.parse(kNdUpstream));
+                },
+                title: Text('基于 RustDesk 开源项目'),
+                value: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('github.com/rustdesk/rustdesk'),
+                ),
+                leading: Icon(Icons.code)),
             SettingsTile(
                 title: Text(translate("Build Date")),
                 value: Padding(
@@ -1066,12 +1075,6 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                   child: Text(_myId),
                 ),
                 leading: Icon(Icons.perm_identity)),
-            SettingsTile(
-              title: Text(translate("Privacy Statement")),
-              onPressed: (context) =>
-                  launchUrlString('https://rustdesk.com/privacy.html'),
-              leading: Icon(Icons.privacy_tip_outlined),
-            )
           ],
         ),
         customClientSection,
@@ -1283,12 +1286,11 @@ void showAbout(OverlayDialogManager dialogManager) {
         Text('Version: $version'),
         InkWell(
             onTap: () async {
-              const url = 'https://rustdesk.com/';
-              await launchUrl(Uri.parse(url));
+              await launchUrl(Uri.parse(kNdUpstream));
             },
             child: Padding(
               padding: EdgeInsets.symmetric(vertical: 8),
-              child: Text('Based on RustDesk · rustdesk.com',
+              child: Text('基于 RustDesk 开源项目',
                   style: TextStyle(
                     decoration: TextDecoration.underline,
                   )),

@@ -4144,7 +4144,16 @@ void earlyAssert() {
   assert('\1' == '1');
 }
 
+/// NewDesk 自行发布（desk.niuwancheng.cn），不检查 RustDesk 官方新版本，
+/// 否则会提示用户去 rustdesk.com 下载官方客户端。
+const bool kNdCheckRustDeskUpdate = false;
+
+/// NewDesk 官网与开源上游地址（「关于」页使用）。
+const String kNdWebsite = 'https://desk.niuwancheng.cn/';
+const String kNdUpstream = 'https://github.com/rustdesk/rustdesk';
+
 void checkUpdate() {
+  if (!kNdCheckRustDeskUpdate) return;
   if (!isWeb) {
     if (!bind.isCustomClient()) {
       platformFFI.registerEventHandler(

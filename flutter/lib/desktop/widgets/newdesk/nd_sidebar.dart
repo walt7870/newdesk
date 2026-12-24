@@ -71,6 +71,61 @@ class _NdSidebarState extends State<NdSidebar> {
   bool _assistExpanded = true;
   final _scroll = ScrollController();
 
+  // 侧栏宽度：拖动右边缘调整（双击恢复默认），记在本地配置里。
+  static const _kWidthKey = 'nd-sidebar-width';
+  static const _kDefaultWidth = 250.0;
+  static const _kMinWidth = 200.0;
+  static const _kMaxWidth = 420.0;
+  late double _width = _loadWidth();
+  bool _dragging = false;
+
+  double _loadWidth() {
+    final v = double.tryParse(bind.mainGetLocalOption(key: _kWidthKey));
+    if (v == null) return _kDefaultWidth;
+    return v.clamp(_kMinWidth, _kMaxWidth).toDouble();
+  }
+
+  void _saveWidth() {
+    bind.mainSetLocalOption(
+        key: _kWidthKey, value: _width.round().toString());
+  }
+
+  Widget _withResizeHandle(NdPalette c, Widget child) {
+    return Stack(clipBehavior: Clip.none, children: [
+      child,
+      Positioned(
+        top: 0,
+        bottom: 0,
+        right: -4,
+        width: 8,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.resizeLeftRight,
+          child: GestureDetector(
+            behavior: HitTestBehavior.translucent,
+            onHorizontalDragStart: (_) => setState(() => _dragging = true),
+            onHorizontalDragUpdate: (d) => setState(() => _width =
+                (_width + d.delta.dx).clamp(_kMinWidth, _kMaxWidth).toDouble()),
+            onHorizontalDragEnd: (_) {
+              setState(() => _dragging = false);
+              _saveWidth();
+            },
+            onDoubleTap: () {
+              setState(() => _width = _kDefaultWidth);
+              _saveWidth();
+            },
+            child: Center(
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 120),
+                width: _dragging ? 2 : 0,
+                color: c.p,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ]);
+  }
+
   @override
   void dispose() {
     _scroll.dispose();
@@ -80,8 +135,8 @@ class _NdSidebarState extends State<NdSidebar> {
   @override
   Widget build(BuildContext context) {
     final c = NdPalette.of(context);
-    return Container(
-      width: 250,
+    return _withResizeHandle(c, Container(
+      width: _width,
       decoration: BoxDecoration(
         color: c.side,
         border: Border(right: BorderSide(color: c.line)),
@@ -139,7 +194,7 @@ class _NdSidebarState extends State<NdSidebar> {
           NdServiceStatus(svcStopped: widget.svcStopped),
         ],
       ),
-    );
+    ));
   }
 
   Widget _section(BuildContext context, IconData icon, String title,

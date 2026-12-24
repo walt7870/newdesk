@@ -728,7 +728,7 @@ class _GeneralState extends State<_General> {
             ),
           ),
       ],
-      if (!isWeb && !bind.isCustomClient())
+      if (kNdCheckRustDeskUpdate && !isWeb && !bind.isCustomClient())
         _OptionCheckBox(
           context,
           'Check for software update on startup',
@@ -2813,8 +2813,8 @@ class _AboutState extends State<_About> {
               info('ID', myId),
             ]),
             _Card(title: '', children: [
-              link('Privacy Statement', 'https://rustdesk.com/privacy.html'),
-              link('Website', 'https://rustdesk.com'),
+              link('Website', kNdWebsite),
+              link('基于 RustDesk 开源项目', kNdUpstream),
             ]),
             Align(
               alignment: Alignment.topLeft,
