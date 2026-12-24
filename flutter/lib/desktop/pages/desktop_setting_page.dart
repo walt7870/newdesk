@@ -460,13 +460,15 @@ class _DesktopSettingPageState extends State<DesktopSettingPage>
         materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
         fillColor: fill(pal.p, pal.line2),
       ),
+      // 设置页里的按钮一律用 macOS 普通按钮（白底细边），和「停止」「登出」一致。
       elevatedButtonTheme: ElevatedButtonThemeData(
         style: ElevatedButton.styleFrom(
           elevation: 0,
-          backgroundColor: pal.p,
-          foregroundColor: Colors.white,
-          disabledBackgroundColor: pal.p.withValues(alpha: 0.4),
-          disabledForegroundColor: Colors.white.withValues(alpha: 0.8),
+          backgroundColor: pal.canvas,
+          foregroundColor: pal.t1,
+          disabledBackgroundColor: pal.canvas,
+          disabledForegroundColor: pal.t3,
+          side: BorderSide(color: pal.line2),
           minimumSize: const Size(0, 28),
           padding: const EdgeInsets.symmetric(horizontal: 14),
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
@@ -842,7 +844,7 @@ class _GeneralState extends State<_General> {
           update: (_) {
             reloadAllWindows();
           },
-        ).marginOnly(left: _kCheckBoxLeftMargin * 3),
+        ).marginOnly(left: _kContentHSubMargin),
       ));
     }
     return _Card(title: 'Other', children: children);
@@ -1273,7 +1275,7 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
         onTap: () {
           onChangedBot(!hasBot.value);
         },
-      ).marginOnly(left: _kCheckBoxLeftMargin + 30);
+      ).marginOnly(left: _kContentHSubMargin);
 
       final trust = Row(
         children: [
@@ -1318,8 +1320,8 @@ class _SafetyState extends State<_Safety> with AutomaticKeepAliveClientMixin {
                 if (mounted) setState(() {});
               },
             ).marginOnly(
-              left: _kCheckBoxLeftMargin + 20 + _kContentHSubMargin,
-              top: _kContentHMargin,
+              left: _kContentHSubMargin * 2,
+              top: 6,
             ),
         ],
       );
@@ -2898,11 +2900,13 @@ Widget _Card(
                   ...?title_suffix
                 ],
               ).marginOnly(left: 4, bottom: 6),
-            Container(
-              decoration: BoxDecoration(
-                color: pal.group,
+            // 用 Material 当组底，组内 ListTile/InkWell 的悬停与点按反馈才画得出来。
+            Material(
+              color: pal.group,
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: pal.line),
+                side: BorderSide(color: pal.line),
               ),
               child: _FormGroup(dividerColor: pal.line, children: rows),
             ),
@@ -3439,13 +3443,14 @@ Widget _lock(
           constraints: const BoxConstraints(maxWidth: _kCardFixedWidth),
           child: Builder(builder: (context) {
             final pal = NdPalette.of(context);
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-              decoration: BoxDecoration(
-                color: pal.group,
+            return Material(
+              color: pal.group,
+              shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(10),
-                border: Border.all(color: pal.line),
+                side: BorderSide(color: pal.line),
               ),
+              child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
               child: Row(children: [
                 OutlinedButton.icon(
                   icon: Icon(Icons.lock_outline_rounded,
@@ -3464,6 +3469,7 @@ Widget _lock(
                   },
                 ),
               ]),
+              ),
             );
           }),
         ),
