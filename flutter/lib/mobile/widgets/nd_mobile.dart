@@ -42,6 +42,11 @@ ThemeData ndMobileTheme(BuildContext context) {
   return _ndLight ??= _buildNdMobileTheme(base);
 }
 
+/// The dark NewDesk mobile theme, used for controls drawn over the (always
+/// dark) remote canvas.
+ThemeData ndMobileDarkTheme() =>
+    _ndDark ??= _buildNdMobileTheme(MyTheme.darkTheme);
+
 /// Wraps [child] in the NewDesk mobile Material 3 theme.
 class NdMobileTheme extends StatelessWidget {
   final Widget child;
