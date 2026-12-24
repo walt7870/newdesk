@@ -390,7 +390,23 @@ impl Client {
         debug_assert!(peer == interface.get_id());
         interface.update_direct(None);
         interface.update_received(false);
-        match Self::_start(peer, key, token, conn_type, interface.clone()).await {
+        let _ = take_pk_mismatch(peer);
+        let mut res = Self::_start(peer, key, token, conn_type, interface.clone()).await;
+        // NewDesk：对方在 hbbs 登记的公钥过期（重装、换过密钥）时，签名核对不上会降级成不加密。
+        // 被控端收到降级后会立刻重新登记公钥，这里等它登记完自动重连一次，不直接弹「非安全连接」。
+        // 新版被控端 3 秒内补登记；旧版要等到下一个 15 秒注册周期，所以最多再试两次（3 秒、8 秒后）。
+        for wait_ms in [3_000u64, 8_000] {
+            if !(matches!(&res, Ok(x) if !x.0 .0.is_secured()) && take_pk_mismatch(peer)) {
+                break;
+            }
+            log::info!("pk mismatch with {}, retry in {} ms after it re-registers", peer, wait_ms);
+            drop(res);
+            tokio::time::sleep(Duration::from_millis(wait_ms)).await;
+            interface.update_direct(None);
+            res = Self::_start(peer, key, token, conn_type, interface.clone()).await;
+        }
+        let _ = take_pk_mismatch(peer);
+        match res {
             Err(err) => {
                 let err_str = err.to_string();
                 if err_str.starts_with("Failed") {
@@ -1754,6 +1770,7 @@ impl Client {
                                     bail!("WebRTC handshake id mismatch (possible MITM)");
                                 }
                                 log::error!("Handshake failed: sign failure");
+                                mark_pk_mismatch(peer_id);
                                 conn.send(&Message::new()).await?;
                             }
                         } else {
@@ -1762,6 +1779,7 @@ impl Client {
                             }
                             // fall back to non-secure connection in case pk mismatch
                             log::info!("pk mismatch, fall back to non-secure");
+                            mark_pk_mismatch(peer_id);
                             let mut msg_out = Message::new();
                             msg_out.set_public_key(PublicKey::new());
                             conn.send(&msg_out).await?;
@@ -5099,6 +5117,18 @@ pub enum Data {
     TakeScreenshot((i32, String)),
 }
 
+lazy_static::lazy_static! {
+    static ref PK_MISMATCH_PEERS: Mutex<std::collections::HashSet<String>> = Default::default();
+}
+
+fn mark_pk_mismatch(peer: &str) {
+    PK_MISMATCH_PEERS.lock().unwrap().insert(peer.to_owned());
+}
+
+fn take_pk_mismatch(peer: &str) -> bool {
+    PK_MISMATCH_PEERS.lock().unwrap().remove(peer)
+}
+
 pub async fn confirm_insecure_connection(
     interface: &impl Interface,
     receiver: &mut UnboundedReceiver<Data>,
@@ -5973,6 +6003,55 @@ mod kx_tests {
         conn.send(&test_delay(1)).await.unwrap();
         let decrypted = matches!(conn.next().await, Some(Ok(b)) if delay_in(&b) == Some(2));
         (seen.await.unwrap(), decrypted)
+    }
+
+    /// hbbs 上登记的是对方的旧公钥：降级成不加密，并记下「签名对不上」，供 `Client::start` 自动重连。
+    #[tokio::test]
+    async fn test_stale_registered_pk_marks_mismatch_for_retry() {
+        let (rs_pk, rs_sk) = sign::gen_keypair();
+        let (stale_pk, _) = sign::gen_keypair();
+        let (_, actual_sk) = sign::gen_keypair();
+        let id_pk = |pk: &[u8]| {
+            IdPk {
+                id: PEER_ID.to_owned(),
+                pk: pk.to_vec().into(),
+                ..Default::default()
+            }
+            .write_to_bytes()
+            .unwrap()
+        };
+        let signed_id_pk = sign::sign(&id_pk(&stale_pk.0), &rs_sk);
+        let listener = hbb_common::tcp::new_listener("127.0.0.1:0", false)
+            .await
+            .unwrap();
+        let host = listener.local_addr().unwrap().to_string();
+        let (tx, rx) = oneshot::channel();
+        tokio::spawn(async move {
+            let (stream, addr) = listener.accept().await.unwrap();
+            let mut s = FramedStream::from(stream, addr);
+            let (our_pk_b, _) = box_::gen_keypair();
+            let mut msg = Message::new();
+            msg.set_signed_id(SignedId {
+                id: sign::sign(&id_pk(&our_pk_b.0), &actual_sk).into(),
+                ..Default::default()
+            });
+            s.send(&msg).await.unwrap();
+            let bytes = s.next().await.unwrap().unwrap();
+            let empty_key = matches!(
+                Message::parse_from_bytes(&bytes).unwrap().union,
+                Some(message::Union::PublicKey(pk)) if pk.asymmetric_value.is_empty()
+            );
+            tx.send(empty_key).ok();
+        });
+        let _ = take_pk_mismatch(PEER_ID);
+        let mut conn = connect_tcp(host, 3000).await.unwrap();
+        Client::secure_connection(PEER_ID, signed_id_pk, &crate::encode64(rs_pk.0), &mut conn)
+            .await
+            .unwrap();
+        assert!(!conn.is_secured());
+        assert!(rx.await.unwrap(), "controlled side should see an empty public key");
+        assert!(take_pk_mismatch(PEER_ID));
+        assert!(!take_pk_mismatch(PEER_ID));
     }
 
     #[tokio::test]

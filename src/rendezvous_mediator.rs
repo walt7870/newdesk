@@ -326,6 +326,9 @@ impl RendezvousMediator {
             crate::updater::start_auto_update();
         }
         check_zombie();
+        // NewDesk：持久化的 key_confirmed 不可信（重装、升级、测试进程都可能让 hbbs 上的公钥和本机不一致，
+        // 主控核对签名失败就会弹「非安全连接」）。每次服务启动都重新登记一次公钥，开销只是一条消息。
+        Config::set_key_confirmed(false);
         let server = new_server();
         #[cfg(not(any(target_os = "android", target_os = "ios")))]
         crate::web_agent::start(server.clone());
@@ -505,7 +508,11 @@ impl RendezvousMediator {
                             reg_timeout += MIN_REG_TIMEOUT;
                         }
                     }
-                    if timeout || (last_register_sent.is_none() && expired) {
+                    // NewDesk：公钥待确认（启动时、主控报告签名对不上之后）不等 15 秒的注册周期，
+                    // 每 3 秒补登记一次，让主控的自动重连能尽快拿到新公钥。
+                    let pk_pending = !Config::get_key_confirmed()
+                        && last_register_sent.map(|x| x.elapsed().as_millis() >= 3_000).unwrap_or(true);
+                    if timeout || (last_register_sent.is_none() && expired) || pk_pending {
                         if timeout {
                             fails += 1;
                             if fails >= MAX_FAILS2 {
