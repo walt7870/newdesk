@@ -64,6 +64,13 @@ final isWebOnLinux = isWebOnLinux_;
 final isWebOnMacOs = isWebOnMacOS_;
 var isMobile = isAndroid || isIOS;
 var version = '';
+
+/// NewDesk 构建号（pubspec 的 +N，每次发布加 1）。核心版本 [version] 跟随 RustDesk 协议不常变。
+var ndBuildNumber = '';
+
+/// 界面上显示的版本：「1.5.5 (74)」。
+String get ndDisplayVersion =>
+    ndBuildNumber.isEmpty ? version : '$version ($ndBuildNumber)';
 int androidVersion = 0;
 
 // Only used on Linux.

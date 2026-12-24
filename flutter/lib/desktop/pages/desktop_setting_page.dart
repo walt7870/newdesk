@@ -2807,7 +2807,7 @@ class _AboutState extends State<_About> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _Card(title: translate('About RustDesk'), children: [
-              info('Version', version),
+              info('Version', ndDisplayVersion),
               info('Build Date', buildDate),
               if (!isWeb) info('Fingerprint', fingerprint),
               info('ID', myId),

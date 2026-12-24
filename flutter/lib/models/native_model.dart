@@ -76,6 +76,7 @@ class PlatformFFI {
 
   static Future<String> getVersion() async {
     PackageInfo packageInfo = await PackageInfo.fromPlatform();
+    ndBuildNumber = packageInfo.buildNumber;
     return packageInfo.version;
   }
 
