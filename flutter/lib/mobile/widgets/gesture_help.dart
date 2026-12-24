@@ -3,7 +3,6 @@ import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/input_model.dart';
 import 'package:flutter_hbb/models/model.dart';
 import 'package:get/get.dart';
-import 'package:toggle_switch/toggle_switch.dart';
 
 class GestureIcons {
   static const String _family = 'gestureicons';
@@ -42,12 +41,16 @@ class GestureHelp extends StatefulWidget {
       required this.touchMode,
       required this.onTouchModeChange,
       required this.virtualMouseMode,
-      this.inputModel})
+      this.inputModel,
+      this.onClose})
       : super(key: key);
   final bool touchMode;
   final OnTouchModeChange onTouchModeChange;
   final VirtualMouseMode virtualMouseMode;
   final InputModel? inputModel;
+
+  /// Shows a "done" button in the header when set (NewDesk).
+  final VoidCallback? onClose;
 
   @override
   State<StatefulWidget> createState() =>
@@ -94,25 +97,37 @@ class _GestureHelpState extends State<GestureHelp> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      ToggleSwitch(
-                        initialLabelIndex: _selectedIndex,
-                        activeFgColor: Colors.white,
-                        inactiveFgColor: Colors.white60,
-                        activeBgColor: [MyTheme.accent],
-                        inactiveBgColor: Theme.of(context).hintColor,
-                        totalSwitches: 2,
-                        minWidth: 150,
-                        fontSize: 15,
-                        iconSize: 18,
-                        labels: [
-                          translate("Mouse mode"),
-                          translate("Touch mode")
+                      // NewDesk: M3 segmented switch with a one-line
+                      // explanation of the selected mode.
+                      Row(children: [
+                        Expanded(
+                          child: Text('触控方式',
+                              style: Theme.of(context).textTheme.titleMedium),
+                        ),
+                        if (widget.onClose != null)
+                          TextButton(
+                              onPressed: widget.onClose,
+                              child: const Text('完成')),
+                      ]),
+                      const SizedBox(height: 8),
+                      SegmentedButton<int>(
+                        showSelectedIcon: false,
+                        segments: const [
+                          ButtonSegment(
+                              value: 0,
+                              icon: Icon(Icons.mouse_rounded),
+                              label: Text('触控板模式')),
+                          ButtonSegment(
+                              value: 1,
+                              icon: Icon(Icons.touch_app_rounded),
+                              label: Text('直接点按')),
                         ],
-                        icons: [Icons.mouse, Icons.touch_app],
-                        onToggle: (index) {
+                        selected: {_selectedIndex},
+                        onSelectionChanged: (sel) {
+                          final index = sel.first;
                           setState(() {
                             if (_selectedIndex != index) {
-                              _selectedIndex = index ?? 0;
+                              _selectedIndex = index;
                               _touchMode = index == 0 ? false : true;
                               widget.onTouchModeChange(_touchMode);
                               // Exit relative mouse mode when switching to touch mode
@@ -121,6 +136,20 @@ class _GestureHelpState extends State<GestureHelp> {
                           });
                         },
                       ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: size.width - 2 * space - 8,
+                        child: Text(
+                          _touchMode
+                              ? '点哪里就点击哪里，适合点按钮、选菜单。'
+                              : '像笔记本触控板：手指滑动移动光标，轻点在光标处点击，适合精细操作。',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                              color: Theme.of(context)
+                                  .colorScheme
+                                  .onSurfaceVariant),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
                       Transform.translate(
                         offset: const Offset(-10.0, 0.0),
                         child: Row(
@@ -360,8 +389,7 @@ class GestureInfo extends StatelessWidget {
   final IconData icon;
   final double width;
 
-  final iconSize = 35.0;
-  final iconColor = MyTheme.accent;
+  final iconSize = 32.0;
 
   @override
   Widget build(BuildContext context) {
@@ -372,19 +400,25 @@ class GestureInfo extends StatelessWidget {
             Icon(
               icon,
               size: iconSize,
-              color: iconColor,
+              color: Theme.of(context).useMaterial3
+                  ? Theme.of(context).colorScheme.primary
+                  : MyTheme.accent,
             ),
             SizedBox(height: 6),
             Text(fromText,
                 textAlign: TextAlign.center,
-                style:
-                    TextStyle(fontSize: 9, color: Theme.of(context).hintColor)),
+                style: Theme.of(context).useMaterial3
+                    ? Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: Theme.of(context).colorScheme.onSurfaceVariant)
+                    : TextStyle(fontSize: 9, color: Theme.of(context).hintColor)),
             SizedBox(height: 3),
             Text(toText,
                 textAlign: TextAlign.center,
-                style: TextStyle(
-                    fontSize: 12,
-                    color: Theme.of(context).textTheme.bodySmall?.color))
+                style: Theme.of(context).useMaterial3
+                    ? Theme.of(context).textTheme.bodyMedium
+                    : TextStyle(
+                        fontSize: 12,
+                        color: Theme.of(context).textTheme.bodySmall?.color))
           ],
         ));
   }

@@ -14,6 +14,7 @@ import '../../consts.dart';
 import '../../models/platform_model.dart';
 import '../../models/server_model.dart';
 import '../../utils/android_documents.dart';
+import '../widgets/nd_mobile.dart';
 import 'home_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
@@ -180,12 +181,13 @@ class _DropDownAction extends StatelessWidget {
   }
 }
 
-class _ServerPageState extends State<ServerPage> {
+class _ServerPageState extends State<ServerPage> with WidgetsBindingObserver {
   Timer? _updateTimer;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _updateTimer = periodic_immediate(const Duration(seconds: 3), () async {
       await gFFI.serverModel.fetchID();
     });
@@ -193,10 +195,23 @@ class _ServerPageState extends State<ServerPage> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    // Back from a system settings page: refresh the permission states.
+    if (state == AppLifecycleState.resumed) {
+      gFFI.serverModel.checkAndroidPermission();
+      checkService();
+      _permissionsKey.currentState?.refreshSystemPermissions();
+    }
+  }
+
+  @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _updateTimer?.cancel();
     super.dispose();
   }
+
+  final _permissionsKey = GlobalKey<_PermissionCheckerState>();
 
   @override
   Widget build(BuildContext context) {
@@ -215,8 +230,8 @@ class _ServerPageState extends State<ServerPage> {
                             ? ServerInfo()
                             : ServiceNotRunningNotification(),
                         const ConnectionManager(),
-                        const PermissionChecker(),
-                        SizedBox.fromSize(size: const Size(0, 15.0)),
+                        PermissionChecker(key: _permissionsKey),
+                        SizedBox.fromSize(size: const Size(0, 16.0)),
                       ],
                     ),
                   ),
@@ -228,38 +243,87 @@ void checkService() async {
   gFFI.invokeMethod("check_service");
 }
 
+/// Start the screen sharing service, showing the scam warning first when
+/// needed (unchanged conditions).
+void _startShareService(BuildContext context, ServerModel serverModel) {
+  if (gFFI.userModel.userName.value.isEmpty &&
+      bind.mainGetLocalOption(key: "show-scam-warning") != "N") {
+    showScamWarning(context, serverModel);
+  } else {
+    serverModel.toggleService();
+  }
+}
+
+/// NewDesk: status card shown while sharing is off.
 class ServiceNotRunningNotification extends StatelessWidget {
   ServiceNotRunningNotification({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
-
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     return PaddingCard(
-        title: translate("Service is not running"),
-        titleIcon:
-            const Icon(Icons.warning_amber_sharp, color: Colors.redAccent),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(translate("android_start_service_tip"),
-                    style:
-                        const TextStyle(fontSize: 12, color: MyTheme.darkGray))
-                .marginOnly(bottom: 8),
-            ElevatedButton.icon(
-                icon: const Icon(Icons.play_arrow),
-                onPressed: () {
-                  if (gFFI.userModel.userName.value.isEmpty &&
-                      bind.mainGetLocalOption(key: "show-scam-warning") !=
-                          "N") {
-                    showScamWarning(context, serverModel);
-                  } else {
-                    serverModel.toggleService();
-                  }
-                },
-                label: Text(translate("Start service")))
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _StatusLine(
+          icon: Icons.screen_share_outlined,
+          color: cs.onSurfaceVariant,
+          title: '共享未开启',
+          text: '开启后，其他设备可以用本机的 ID 和密码连接并查看、控制这台手机。',
+        ),
+        const SizedBox(height: 16),
+        SizedBox(
+          width: double.infinity,
+          child: FilledButton.icon(
+              icon: const Icon(Icons.play_arrow_rounded),
+              onPressed: () => _startShareService(context, serverModel),
+              label: const Text('开启共享')),
+        ),
+        const SizedBox(height: 8),
+        Text('开启时系统会请求屏幕录制授权；需要被远程操作时，再开启下方的「无障碍输入」。',
+            style: theme.textTheme.bodySmall
+                ?.copyWith(color: cs.onSurfaceVariant)),
+      ],
+    ));
+  }
+}
+
+/// Icon + title + description, the state is written out, not only colored.
+class _StatusLine extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String? text;
+  final Widget? leading;
+  const _StatusLine(
+      {required this.icon,
+      required this.color,
+      required this.title,
+      this.text,
+      this.leading});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+      leading ?? Icon(icon, color: color, size: 28),
+      const SizedBox(width: 16),
+      Expanded(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(title,
+              style: theme.textTheme.titleMedium
+                  ?.copyWith(fontWeight: FontWeight.w600)),
+          if (text != null) ...[
+            const SizedBox(height: 4),
+            Text(text!,
+                style: theme.textTheme.bodyMedium
+                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
           ],
-        ));
+        ]),
+      ),
+    ]);
   }
 }
 
@@ -408,6 +472,8 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                               },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.blueAccent,
+                          foregroundColor: Colors.white,
+                          disabledForegroundColor: Colors.white70,
                         ),
                         child: Text(
                           isButtonLocked
@@ -431,6 +497,8 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
                         },
                         style: ElevatedButton.styleFrom(
                           backgroundColor: Colors.blueAccent,
+                          foregroundColor: Colors.white,
+                          disabledForegroundColor: Colors.white70,
                         ),
                         child: Text(
                           translate("Decline"),
@@ -455,114 +523,137 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
   }
 }
 
+/// NewDesk: status card while sharing is on — state, ID, password, stop.
 class ServerInfo extends StatelessWidget {
   final model = gFFI.serverModel;
-  final emptyController = TextEditingController(text: "-");
 
   ServerInfo({Key? key}) : super(key: key);
 
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
-
-    const Color colorPositive = Colors.green;
-    const Color colorNegative = Colors.red;
-    const double iconMarginRight = 15;
-    const double iconSize = 24;
-    const TextStyle textStyleHeading = TextStyle(
-        fontSize: 16.0, fontWeight: FontWeight.bold, color: Colors.grey);
-    const TextStyle textStyleValue =
-        TextStyle(fontSize: 25.0, fontWeight: FontWeight.bold);
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
 
     void copyToClipboard(String value) {
       Clipboard.setData(ClipboardData(text: value));
       showToast(translate('Copied'));
     }
 
-    Widget ConnectionStateNotification() {
+    Widget status() {
       if (serverModel.connectStatus == -1) {
-        return Row(children: [
-          const Icon(Icons.warning_amber_sharp,
-                  color: colorNegative, size: iconSize)
-              .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('not_ready_status')))
-        ]);
+        return _StatusLine(
+          icon: Icons.cloud_off_rounded,
+          color: cs.error,
+          title: '共享已开启，但还连不上服务器',
+          text: '暂时无法被连接。请检查网络，恢复后会自动重连。',
+        );
       } else if (serverModel.connectStatus == 0) {
-        return Row(children: [
-          SizedBox(width: 20, height: 20, child: CircularProgressIndicator())
-              .marginOnly(left: 4, right: iconMarginRight),
-          Expanded(child: Text(translate('connecting_status')))
-        ]);
+        return _StatusLine(
+          icon: Icons.sync_rounded,
+          color: cs.primary,
+          leading: const Padding(
+            padding: EdgeInsets.all(4),
+            child: SizedBox(
+                width: 20,
+                height: 20,
+                child: CircularProgressIndicator(strokeWidth: 2.5)),
+          ),
+          title: '正在连接服务器…',
+          text: '连上后其他设备就可以连接本机。',
+        );
       } else {
-        return Row(children: [
-          const Icon(Icons.check, color: colorPositive, size: iconSize)
-              .marginOnly(right: iconMarginRight),
-          Expanded(child: Text(translate('Ready')))
-        ]);
+        return _StatusLine(
+          icon: Icons.check_circle_rounded,
+          color: ndOnlineColor(true),
+          title: '共享中，可以被连接',
+          text: '把下面的 ID 和密码告诉对方，或在同一账号的电脑上直接连接。',
+        );
       }
     }
 
     final showOneTime = serverModel.approveMode != 'click' &&
         serverModel.verificationMethod != kUsePermanentPassword;
+    final hideStopService = isAndroid &&
+        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
+    final valueStyle = theme.textTheme.headlineSmall
+        ?.copyWith(fontWeight: FontWeight.w600, letterSpacing: 0.5);
+
+    Widget field(String label, String value, List<Widget> actions) => Padding(
+          padding: const EdgeInsets.only(top: 12),
+          child: Row(children: [
+            Expanded(
+              child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label,
+                        style: theme.textTheme.labelLarge
+                            ?.copyWith(color: cs.onSurfaceVariant)),
+                    const SizedBox(height: 2),
+                    SelectableText(value, style: valueStyle),
+                  ]),
+            ),
+            ...actions,
+          ]),
+        );
+
     return PaddingCard(
-        title: translate('Your Device'),
         child: Column(
-          // ID
-          children: [
-            Row(children: [
-              const Icon(Icons.perm_identity,
-                      color: Colors.grey, size: iconSize)
-                  .marginOnly(right: iconMarginRight),
-              Text(
-                translate('ID'),
-                style: textStyleHeading,
-              )
-            ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                model.serverId.value.text,
-                style: textStyleValue,
-              ),
-              IconButton(
-                  visualDensity: VisualDensity.compact,
-                  icon: Icon(Icons.copy_outlined),
-                  onPressed: () {
-                    copyToClipboard(model.serverId.value.text.trim());
-                  })
-            ]).marginOnly(left: 39, bottom: 10),
-            // Password
-            Row(children: [
-              const Icon(Icons.lock_outline, color: Colors.grey, size: iconSize)
-                  .marginOnly(right: iconMarginRight),
-              Text(
-                translate('One-time Password'),
-                style: textStyleHeading,
-              )
-            ]),
-            Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-              Text(
-                !showOneTime ? '-' : model.serverPasswd.value.text,
-                style: textStyleValue,
-              ),
-              !showOneTime
-                  ? SizedBox.shrink()
-                  : Row(children: [
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: const Icon(Icons.refresh),
-                          onPressed: () => bind.mainUpdateTemporaryPassword()),
-                      IconButton(
-                          visualDensity: VisualDensity.compact,
-                          icon: Icon(Icons.copy_outlined),
-                          onPressed: () {
-                            copyToClipboard(
-                                model.serverPasswd.value.text.trim());
-                          })
-                    ])
-            ]).marginOnly(left: 40, bottom: 15),
-            ConnectionStateNotification()
-          ],
-        ));
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        status(),
+        const Divider(height: 28),
+        field(translate('ID'), model.serverId.value.text, [
+          IconButton(
+              tooltip: '复制 ID',
+              icon: const Icon(Icons.copy_rounded),
+              onPressed: () {
+                copyToClipboard(model.serverId.value.text.trim());
+              }),
+        ]),
+        field(
+            translate('One-time Password'),
+            !showOneTime ? '-' : model.serverPasswd.value.text,
+            !showOneTime
+                ? []
+                : [
+                    IconButton(
+                        tooltip: '换一个密码',
+                        icon: const Icon(Icons.refresh_rounded),
+                        onPressed: () => bind.mainUpdateTemporaryPassword()),
+                    IconButton(
+                        tooltip: '复制密码',
+                        icon: const Icon(Icons.copy_rounded),
+                        onPressed: () {
+                          copyToClipboard(model.serverPasswd.value.text.trim());
+                        }),
+                  ]),
+        if (!showOneTime)
+          Padding(
+            padding: const EdgeInsets.only(top: 4),
+            child: Text(
+                serverModel.approveMode == 'click'
+                    ? '当前设置为「点击确认」接受连接，不使用一次性密码。'
+                    : '当前设置为只用固定密码，可在右上角 ⋮ 里修改。',
+                style: theme.textTheme.bodySmall
+                    ?.copyWith(color: cs.onSurfaceVariant)),
+          ),
+        if (serverModel.mediaOk && !hideStopService) ...[
+          const SizedBox(height: 16),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+                style: OutlinedButton.styleFrom(
+                  foregroundColor: cs.error,
+                  side: BorderSide(color: cs.outlineVariant),
+                ),
+                icon: const Icon(Icons.stop_rounded),
+                onPressed: serverModel.toggleService,
+                label: const Text('停止共享')),
+          ),
+        ],
+      ],
+    ));
   }
 }
 
@@ -575,6 +666,31 @@ class PermissionChecker extends StatefulWidget {
 
 class _PermissionCheckerState extends State<PermissionChecker> {
   static const _folderOptionIndent = 16.0;
+
+  // System permissions that the service model does not track.
+  bool? _floatingOk;
+  bool? _notifyOk;
+
+  @override
+  void initState() {
+    super.initState();
+    refreshSystemPermissions();
+  }
+
+  Future<void> refreshSystemPermissions() async {
+    if (!isAndroid) return;
+    final floating = androidVersion >= 23
+        ? await AndroidPermissionManager.check(kSystemAlertWindow)
+        : null;
+    final notify = androidVersion >= 33
+        ? await AndroidPermissionManager.check(kAndroid13Notification)
+        : null;
+    if (!mounted) return;
+    setState(() {
+      _floatingOk = floating;
+      _notifyOk = notify;
+    });
+  }
 
   Future<void> _selectFolder() async {
     try {
@@ -615,6 +731,8 @@ class _PermissionCheckerState extends State<PermissionChecker> {
   @override
   Widget build(BuildContext context) {
     final serverModel = Provider.of<ServerModel>(context);
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
     final hasAudioPermission = androidVersion >= 30;
     final hideStopService = isAndroid &&
         bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
@@ -626,48 +744,93 @@ class _PermissionCheckerState extends State<PermissionChecker> {
     final permissionChangeLocked = isAndroid &&
         serverModel.clients.any((c) => !c.disconnected) &&
         !allowPermChangeInAcceptWindow;
+    final screenAction = !serverModel.mediaOk &&
+            gFFI.userModel.userName.value.isEmpty &&
+            bind.mainGetLocalOption(key: "show-scam-warning") != "N"
+        ? () => showScamWarning(context, serverModel)
+        : serverModel.toggleService;
     return PaddingCard(
-        title: translate("Permissions"),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          serverModel.mediaOk && !hideStopService
-              ? ElevatedButton.icon(
-                      style: ButtonStyle(
-                          backgroundColor:
-                              MaterialStateProperty.all(Colors.red)),
-                      icon: const Icon(Icons.stop),
-                      onPressed: serverModel.toggleService,
-                      label: Text(translate("Stop service")))
-                  .marginOnly(bottom: 8)
-              : SizedBox.shrink(),
+          NdSectionHeader('系统授权',
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4)),
           if (!hideStopService || !serverModel.mediaOk)
-            PermissionRow(
-                translate("Screen Capture"),
-                serverModel.mediaOk,
-                !serverModel.mediaOk &&
-                        gFFI.userModel.userName.value.isEmpty &&
-                        bind.mainGetLocalOption(key: "show-scam-warning") != "N"
-                    ? () => showScamWarning(context, serverModel)
-                    : serverModel.toggleService),
-          PermissionRow(
-            translate("Input Control"),
-            serverModel.inputOk,
-            serverModel.toggleInput,
+            SystemPermissionRow(
+              icon: Icons.screenshot_monitor_outlined,
+              title: translate("Screen Capture"),
+              purpose: '让对方看到这台手机的屏幕',
+              isOk: serverModel.mediaOk,
+              // Turning it off stops the service; same action as before.
+              // Stopping is the "停止共享" button in the status card.
+              onPressed: screenAction,
+            ),
+          SystemPermissionRow(
+            icon: Icons.touch_app_outlined,
+            title: '无障碍输入（${translate("Input Control")}）',
+            purpose: '让对方点击、滑动和输入（系统设置里的 NewDesk Input）',
+            isOk: serverModel.inputOk,
+            onPressed: serverModel.toggleInput,
+            okActionLabel: '关闭',
           ),
+          if (_floatingOk != null)
+            SystemPermissionRow(
+              icon: Icons.picture_in_picture_alt_outlined,
+              title: '悬浮窗',
+              purpose: '显示悬浮球，帮助保持后台服务不被系统关闭',
+              isOk: _floatingOk!,
+              onPressed: _floatingOk!
+                  ? null
+                  : () async {
+                      await serverModel.checkFloatingWindowPermission();
+                      refreshSystemPermissions();
+                    },
+            ),
+          if (_notifyOk != null)
+            SystemPermissionRow(
+              icon: Icons.notifications_outlined,
+              title: '通知',
+              purpose: '在通知栏显示共享状态和连接请求',
+              isOk: _notifyOk!,
+              onPressed: _notifyOk!
+                  ? null
+                  : () async {
+                      await serverModel.checkRequestNotificationPermission();
+                      refreshSystemPermissions();
+                    },
+            ),
+          const Divider(indent: 16, endIndent: 16, height: 24),
+          NdSectionHeader('共享内容',
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4)),
+          if (permissionChangeLocked)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+              child: Row(children: [
+                Icon(Icons.lock_outline_rounded,
+                    size: 16, color: cs.onSurfaceVariant),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text('有连接正在进行，断开后才能修改下面的选项。',
+                      style: theme.textTheme.bodySmall
+                          ?.copyWith(color: cs.onSurfaceVariant)),
+                ),
+              ]),
+            ),
           PermissionRow(
             translate("Transfer file"),
             serverModel.fileOk,
             serverModel.toggleFile,
             enabled: !permissionChangeLocked,
+            icon: Icons.drive_folder_upload_outlined,
           ),
           if (isAndroid &&
               !bind.isDisableSettings() &&
               !bind.isOutgoingOnly() &&
               bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
             ListTile(
-              dense: true,
-              contentPadding:
-                  const EdgeInsetsDirectional.only(start: _folderOptionIndent),
+              contentPadding: const EdgeInsetsDirectional.only(
+                  start: 56 + _folderOptionIndent, end: 16),
               title: Text(translate('Change Path')),
+              subtitle: const Text('收到的文件存放位置'),
               trailing: const Icon(Icons.chevron_right),
               enabled: !permissionChangeLocked,
               onTap: _selectFolder,
@@ -675,41 +838,99 @@ class _PermissionCheckerState extends State<PermissionChecker> {
           hasAudioPermission
               ? PermissionRow(translate("Audio Capture"), serverModel.audioOk,
                   serverModel.toggleAudio,
-                  enabled: !permissionChangeLocked)
-              : Row(children: [
-                  Icon(Icons.info_outline).marginOnly(right: 15),
-                  Expanded(
-                      child: Text(
-                    translate("android_version_audio_tip"),
-                    style: const TextStyle(color: MyTheme.darkGray),
-                  ))
-                ]),
+                  enabled: !permissionChangeLocked,
+                  icon: Icons.volume_up_outlined)
+              : ListTile(
+                  leading: const Icon(Icons.info_outline),
+                  title: Text(translate("Audio Capture")),
+                  subtitle: Text(translate("android_version_audio_tip")),
+                ),
           PermissionRow(
             translate("Enable clipboard"),
             serverModel.clipboardOk,
             serverModel.toggleClipboard,
             enabled: !permissionChangeLocked,
+            icon: Icons.content_paste_outlined,
           ),
         ]));
   }
 }
 
+/// A system permission: what it is for, its state in words, and a
+/// "去开启" button while it is missing.
+class SystemPermissionRow extends StatelessWidget {
+  final IconData icon;
+  final String title;
+  final String purpose;
+  final bool isOk;
+  final VoidCallback? onPressed;
+
+  /// Label of the action shown while granted (null: no action).
+  final String? okActionLabel;
+  const SystemPermissionRow({
+    Key? key,
+    required this.icon,
+    required this.title,
+    required this.purpose,
+    required this.isOk,
+    required this.onPressed,
+    this.okActionLabel,
+  }) : super(key: key);
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final state = Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(isOk ? Icons.check_circle_rounded : Icons.radio_button_unchecked,
+          size: 16, color: isOk ? ndOnlineColor(true) : cs.onSurfaceVariant),
+      const SizedBox(width: 4),
+      Text(isOk ? '已开启' : '未开启',
+          style: theme.textTheme.labelMedium?.copyWith(
+              color: isOk ? ndOnlineColor(true) : cs.onSurfaceVariant,
+              fontWeight: FontWeight.w600)),
+    ]);
+    Widget? trailing;
+    if (!isOk) {
+      trailing = FilledButton.tonal(
+          onPressed: onPressed, child: const Text('去开启'));
+    } else if (okActionLabel != null && onPressed != null) {
+      trailing = TextButton(onPressed: onPressed, child: Text(okActionLabel!));
+    }
+    return ListTile(
+      leading: Icon(icon),
+      title: Text(title),
+      subtitle: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(purpose),
+          const SizedBox(height: 4),
+          state,
+        ],
+      ),
+      isThreeLine: true,
+      trailing: trailing,
+    );
+  }
+}
+
 class PermissionRow extends StatelessWidget {
   const PermissionRow(this.name, this.isOk, this.onPressed,
-      {Key? key, this.enabled = true})
+      {Key? key, this.enabled = true, this.icon})
       : super(key: key);
 
   final String name;
   final bool isOk;
   final VoidCallback onPressed;
   final bool enabled;
+  final IconData? icon;
 
   @override
   Widget build(BuildContext context) {
     return SwitchListTile(
-        visualDensity: VisualDensity.compact,
-        contentPadding: EdgeInsets.all(0),
+        secondary: icon != null ? Icon(icon) : null,
         title: Text(name),
+        subtitle: Text(isOk ? '允许' : '不允许'),
         value: isOk,
         onChanged: enabled
             ? (bool value) {
@@ -747,9 +968,10 @@ class ConnectionManager extends StatelessWidget {
                                     gFFI.chatModel.changeCurrentKey(
                                         MessageKey(client.peerId, client.id));
                                     final bar = navigationBarKey.currentWidget;
-                                    if (bar != null) {
-                                      bar as BottomNavigationBar;
-                                      bar.onTap!(1);
+                                    if (bar is NavigationBar) {
+                                      bar.onDestinationSelected?.call(1);
+                                    } else if (bar is BottomNavigationBar) {
+                                      bar.onTap?.call(1);
                                     }
                                   },
                                   icon: unreadTopRightBuilder(
@@ -773,7 +995,9 @@ class ConnectionManager extends StatelessWidget {
 
   Widget _buildDisconnectButton(Client client) {
     final disconnectButton = ElevatedButton.icon(
-      style: ButtonStyle(backgroundColor: MaterialStatePropertyAll(Colors.red)),
+      style: ButtonStyle(
+          backgroundColor: WidgetStatePropertyAll(Colors.red),
+          foregroundColor: WidgetStatePropertyAll(Colors.white)),
       icon: const Icon(Icons.close),
       onPressed: () {
         bind.cmCloseConnection(connId: client.id);
@@ -787,7 +1011,8 @@ class ConnectionManager extends StatelessWidget {
         0,
         ElevatedButton.icon(
           style: ButtonStyle(
-              backgroundColor: MaterialStatePropertyAll(Colors.red)),
+              backgroundColor: WidgetStatePropertyAll(Colors.red),
+              foregroundColor: WidgetStatePropertyAll(Colors.white)),
           icon: const Icon(Icons.phone),
           label: Text(translate("Stop")),
           onPressed: () {
@@ -854,12 +1079,19 @@ class ConnectionManager extends StatelessWidget {
 }
 
 class PaddingCard extends StatelessWidget {
-  const PaddingCard({Key? key, required this.child, this.title, this.titleIcon})
+  const PaddingCard(
+      {Key? key,
+      required this.child,
+      this.title,
+      this.titleIcon,
+      this.padding =
+          const EdgeInsets.symmetric(vertical: 16.0, horizontal: 20.0)})
       : super(key: key);
 
   final String? title;
   final Icon? titleIcon;
   final Widget child;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
@@ -868,31 +1100,29 @@ class PaddingCard extends StatelessWidget {
       children.insert(
           0,
           Padding(
-              padding: const EdgeInsets.fromLTRB(0, 5, 0, 8),
+              padding: const EdgeInsets.fromLTRB(0, 0, 0, 8),
               child: Row(
                 children: [
                   titleIcon?.marginOnly(right: 10) ?? const SizedBox.shrink(),
                   Expanded(
                     child: Text(title!,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.merge(TextStyle(fontWeight: FontWeight.bold))),
+                        style: Theme.of(context).textTheme.titleMedium?.merge(
+                            TextStyle(fontWeight: FontWeight.w600))),
                   )
                 ],
               )));
     }
     return SizedBox(
         width: double.maxFinite,
-        child: Card(
+        child: Card.filled(
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(13),
+            borderRadius: BorderRadius.circular(16),
           ),
-          margin: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 0),
+          margin: const EdgeInsets.fromLTRB(16.0, 12.0, 16.0, 0),
           child: Padding(
-            padding:
-                const EdgeInsets.symmetric(vertical: 15.0, horizontal: 20.0),
+            padding: padding,
             child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: children,
             ),
           ),

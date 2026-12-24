@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/widgets/login.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
@@ -7,6 +8,7 @@ import '../../common.dart';
 import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
+import '../widgets/nd_mobile.dart';
 import 'connection_page.dart';
 
 abstract class PageShape extends Widget {
@@ -49,7 +51,9 @@ class HomePageState extends State<HomePage> {
     _pages.clear();
     if (!bind.isIncomingOnly()) {
       _pages.add(ConnectionPage(
-        appBarActions: [],
+        appBarActions: [
+          if (!bind.isDisableAccount()) const NdAccountAction(),
+        ],
       ));
     }
     if (isAndroid && !bind.isOutgoingOnly()) {
@@ -72,39 +76,52 @@ class HomePageState extends State<HomePage> {
           }
           return false;
         },
-        child: Scaffold(
-          // backgroundColor: MyTheme.grayBg,
-          appBar: AppBar(
-            centerTitle: true,
-            title: appTitle(),
-            actions: _pages.elementAt(_selectedIndex).appBarActions,
+        child: NdMobileTheme(
+          child: Scaffold(
+            appBar: AppBar(
+              title: appTitle(),
+              actions: _pages.elementAt(_selectedIndex).appBarActions,
+            ),
+            // M3 navigation bar. ChatModel and ServerPage read the selected
+            // index / switch tabs through navigationBarKey.
+            bottomNavigationBar: NavigationBar(
+              key: navigationBarKey,
+              destinations: _pages
+                  .map((page) =>
+                      NavigationDestination(icon: page.icon, label: page.title))
+                  .toList(),
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _onTabSelected,
+            ),
+            body: _pages.elementAt(_selectedIndex),
           ),
-          bottomNavigationBar: BottomNavigationBar(
-            key: navigationBarKey,
-            items: _pages
-                .map((page) =>
-                    BottomNavigationBarItem(icon: page.icon, label: page.title))
-                .toList(),
-            currentIndex: _selectedIndex,
-            type: BottomNavigationBarType.fixed,
-            selectedItemColor: MyTheme.accent, //
-            unselectedItemColor: MyTheme.darkGray,
-            onTap: (index) => setState(() {
-              // close chat overlay when go chat page
-              if (_selectedIndex != index) {
-                _selectedIndex = index;
-                if (isChatPageCurrentTab) {
-                  gFFI.chatModel.hideChatIconOverlay();
-                  gFFI.chatModel.hideChatWindowOverlay();
-                  gFFI.chatModel.mobileClearClientUnread(
-                      gFFI.chatModel.currentKey.connId);
-                }
-              }
-            }),
-          ),
-          body: _pages.elementAt(_selectedIndex),
         ));
   }
+
+  /// Switch to the connection page's "我的设备" list and start unified
+  /// sign-in there, where its progress is shown. Returns false when that
+  /// list does not exist (the caller then falls back to the login dialog).
+  bool showDevicesAndLogin() {
+    final index = _pages.indexWhere((e) => e is ConnectionPage);
+    if (index < 0 || bind.isDisableGroupPanel()) return false;
+    _onTabSelected(index);
+    ConnectionPage.showDevicesRequest.value++;
+    NewDeskOidcLogin.instance.start();
+    return true;
+  }
+
+  void _onTabSelected(int index) => setState(() {
+        // close chat overlay when go chat page
+        if (_selectedIndex != index) {
+          _selectedIndex = index;
+          if (isChatPageCurrentTab) {
+            gFFI.chatModel.hideChatIconOverlay();
+            gFFI.chatModel.hideChatWindowOverlay();
+            gFFI.chatModel
+                .mobileClearClientUnread(gFFI.chatModel.currentKey.connId);
+          }
+        }
+      });
 
   Widget appTitle() {
     final currentUser = gFFI.chatModel.currentUser;
@@ -249,12 +266,12 @@ class WebHomePage extends StatelessWidget {
       }
     }
     if (id != null) {
-      connect(context, id, 
-        isFileTransfer: isFileTransfer, 
-        isViewCamera: isViewCamera, 
-        isTerminal: isTerminal,
-        loginMethod: loginMethod,
-        password: password);
+      connect(context, id,
+          isFileTransfer: isFileTransfer,
+          isViewCamera: isViewCamera,
+          isTerminal: isTerminal,
+          loginMethod: loginMethod,
+          password: password);
     }
   }
 }

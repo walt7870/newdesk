@@ -25,6 +25,7 @@ import '../../models/shortcut_model.dart';
 import '../../utils/image.dart';
 import '../widgets/dialog.dart';
 import '../widgets/custom_scale_widget.dart';
+import '../widgets/nd_mobile.dart';
 
 final initText = '1' * 1024;
 
@@ -603,108 +604,113 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
+  /// Session toolbar (NewDesk): labelled buttons on a dark M3 surface. It stays
+  /// in the Scaffold's bottomNavigationBar slot, so the canvas size and the
+  /// gesture region are the same as before; only the look and labels changed.
   Widget getBottomAppBar() {
     final ffiModel = Provider.of<FfiModel>(context);
-    return BottomAppBar(
-      elevation: 10,
-      color: MyTheme.accent,
-      child: Row(
-        mainAxisSize: MainAxisSize.max,
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: <Widget>[
-          Row(
-              children: <Widget>[
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.clear),
-                      onPressed: () {
-                        clientClose(sessionId, gFFI);
-                      },
-                    ),
-                    if (bind.mainGetBuildinOption(
-                            key: kOptionHideToolbarDisplaySettings) !=
-                        'Y')
-                      IconButton(
-                        color: Colors.white,
-                        icon: Icon(Icons.tv),
-                        onPressed: () {
-                          setState(() => _showEdit = false);
-                          showOptions(context, widget.id, gFFI.dialogManager);
-                        },
-                      )
-                  ] +
-                  (isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard
-                      ? []
-                      : gFFI.ffiModel.isPeerAndroid
-                          ? [
-                              IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              IconButton(
-                                color: Colors.white,
-                                icon: const Icon(Icons.build),
-                                onPressed: () => gFFI.dialogManager
-                                    .toggleMobileActionsOverlay(ffi: gFFI),
-                              )
-                            ]
-                          : [
-                              IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(Icons.keyboard),
-                                  onPressed: openKeyboard),
-                              if (bind.mainGetBuildinOption(
-                                      key: kOptionHideToolbarKeyboardSettings) !=
-                                  'Y')
-                                IconButton(
-                                  color: Colors.white,
-                                  icon: Icon(gFFI.ffiModel.touchMode
-                                      ? Icons.touch_app
-                                      : Icons.mouse),
-                                  onPressed: () => setState(
-                                      () => _showGestureHelp = !_showGestureHelp),
-                                ),
-                            ]) +
-                  (isWeb
-                      ? []
-                      : <Widget>[
-                          futureBuilder(
-                              future: gFFI.invokeMethod(
-                                  "get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
-                              hasData: (isSupportVoiceCall) => IconButton(
-                                    color: Colors.white,
-                                    icon: isAndroid && isSupportVoiceCall
-                                        ? SvgPicture.asset('assets/chat.svg',
-                                            colorFilter: ColorFilter.mode(
-                                                Colors.white, BlendMode.srcIn))
-                                        : Icon(Icons.message),
-                                    onPressed: () =>
-                                        isAndroid && isSupportVoiceCall
-                                            ? showChatOptions(widget.id)
-                                            : onPressedTextChat(widget.id),
-                                  ))
-                        ]) +
-                  [
-                    IconButton(
-                      color: Colors.white,
-                      icon: Icon(Icons.more_vert),
-                      onPressed: () {
-                        setState(() => _showEdit = false);
-                        showActions(widget.id);
-                      },
-                    ),
-                  ]),
-          Obx(() => IconButton(
-                color: Colors.white,
-                icon: Icon(Icons.expand_more),
-                onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
-                    ? null
-                    : () {
-                        setState(() => _showBar = !_showBar);
-                      },
-              )),
-        ],
+    final showKeyboardTools =
+        !(isWebDesktop || ffiModel.viewOnly || !ffiModel.keyboard);
+    final items = <Widget>[
+      _NdToolbarButton(
+        icon: Icons.close_rounded,
+        label: '断开',
+        tooltip: translate('Close'),
+        onPressed: () {
+          clientClose(sessionId, gFFI);
+        },
       ),
+      if (bind.mainGetBuildinOption(key: kOptionHideToolbarDisplaySettings) !=
+          'Y')
+        _NdToolbarButton(
+          icon: Icons.aspect_ratio_rounded,
+          label: '显示',
+          tooltip: translate('Display Settings'),
+          onPressed: () {
+            setState(() => _showEdit = false);
+            showOptions(context, widget.id, gFFI.dialogManager);
+          },
+        ),
+      if (showKeyboardTools)
+        _NdToolbarButton(
+          icon: Icons.keyboard_rounded,
+          label: '键盘',
+          tooltip: '打开键盘',
+          onPressed: openKeyboard,
+        ),
+      if (showKeyboardTools && gFFI.ffiModel.isPeerAndroid)
+        _NdToolbarButton(
+          icon: Icons.apps_rounded,
+          label: '导航键',
+          tooltip: '返回、主屏幕、多任务等按键',
+          onPressed: () =>
+              gFFI.dialogManager.toggleMobileActionsOverlay(ffi: gFFI),
+        ),
+      if (showKeyboardTools &&
+          !gFFI.ffiModel.isPeerAndroid &&
+          bind.mainGetBuildinOption(key: kOptionHideToolbarKeyboardSettings) !=
+              'Y')
+        _NdToolbarButton(
+          icon: gFFI.ffiModel.touchMode
+              ? Icons.touch_app_rounded
+              : Icons.mouse_rounded,
+          // Show the current mode; tapping opens the switch and gesture help.
+          label: gFFI.ffiModel.touchMode ? '直接点按' : '触控板',
+          tooltip: '切换触控方式',
+          selected: _showGestureHelp,
+          onPressed: () => setState(() => _showGestureHelp = !_showGestureHelp),
+        ),
+      if (!isWeb)
+        futureBuilder(
+            future: gFFI.invokeMethod("get_value", "KEY_IS_SUPPORT_VOICE_CALL"),
+            hasData: (isSupportVoiceCall) {
+              final voice = isAndroid && isSupportVoiceCall == true;
+              return _NdToolbarButton(
+                icon: Icons.chat_bubble_outline_rounded,
+                label: '聊天',
+                tooltip: voice ? '文字聊天或语音通话' : translate('Text chat'),
+                onPressed: () => voice
+                    ? showChatOptions(widget.id)
+                    : onPressedTextChat(widget.id),
+              );
+            }),
+      _NdToolbarButton(
+        icon: Icons.more_horiz_rounded,
+        label: '更多',
+        tooltip: '更多操作',
+        onPressed: () {
+          setState(() => _showEdit = false);
+          showActions(widget.id);
+        },
+      ),
+      Obx(() => _NdToolbarButton(
+            icon: Icons.expand_more_rounded,
+            label: '收起',
+            tooltip: '收起工具栏',
+            onPressed: gFFI.ffiModel.waitForFirstImage.isTrue
+                ? null
+                : () {
+                    setState(() => _showBar = !_showBar);
+                  },
+          )),
+    ];
+    return Theme(
+      data: ndMobileDarkTheme(),
+      child: Builder(builder: (context) {
+        final cs = Theme.of(context).colorScheme;
+        return Material(
+          color: cs.surfaceContainer,
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+              child: Row(
+                children: items.map((e) => Expanded(child: e)).toList(),
+              ),
+            ),
+          ),
+        );
+      }),
     );
   }
 
@@ -963,21 +969,38 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   /// aka changeTouchMode
-  BottomAppBar getGestureHelp() {
-    return BottomAppBar(
-        child: SingleChildScrollView(
-            controller: ScrollController(),
-            padding: EdgeInsets.symmetric(vertical: 10),
-            child: GestureHelp(
-              touchMode: gFFI.ffiModel.touchMode,
-              onTouchModeChange: (t) {
-                gFFI.ffiModel.toggleTouchMode();
-                final v = gFFI.ffiModel.touchMode ? 'Y' : 'N';
-                bind.mainSetLocalOption(key: kOptionTouchMode, value: v);
-              },
-              virtualMouseMode: gFFI.ffiModel.virtualMouseMode,
-              inputModel: gFFI.inputModel,
-            )));
+  Widget getGestureHelp() {
+    return Theme(
+      data: ndMobileDarkTheme(),
+      child: Builder(
+        builder: (context) => Material(
+          color: Theme.of(context).colorScheme.surfaceContainer,
+          child: SafeArea(
+            top: false,
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                  maxHeight: MediaQuery.of(context).size.height * 0.6),
+              child: SingleChildScrollView(
+                  controller: ScrollController(),
+                  padding: EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: GestureHelp(
+                    touchMode: gFFI.ffiModel.touchMode,
+                    onTouchModeChange: (t) {
+                      gFFI.ffiModel.toggleTouchMode();
+                      final v = gFFI.ffiModel.touchMode ? 'Y' : 'N';
+                      bind.mainSetLocalOption(key: kOptionTouchMode, value: v);
+                      // Refresh the toolbar label.
+                      setState(() {});
+                    },
+                    virtualMouseMode: gFFI.ffiModel.virtualMouseMode,
+                    inputModel: gFFI.inputModel,
+                    onClose: () => setState(() => _showGestureHelp = false),
+                  )),
+            ),
+          ),
+        ),
+      ),
+    );
   }
 
   // * Currently mobile does not enable map mode
@@ -1023,25 +1046,35 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
 
   InputModel get inputModel => gFFI.inputModel;
 
+  // NewDesk: larger touch targets, rounded keys on a dark M3 surface, and the
+  // active state shown by fill and a bold label (not only by color).
   Widget wrap(String text, void Function() onPressed,
-      {bool? active, IconData? icon}) {
-    return TextButton(
+      {bool? active, IconData? icon, String? tooltip}) {
+    final cs = ndMobileDarkTheme().colorScheme;
+    final on = active == true;
+    final fg = on ? cs.onPrimary : cs.onSurface;
+    final button = TextButton(
         style: TextButton.styleFrom(
-          minimumSize: Size(0, 0),
-          padding: EdgeInsets.symmetric(vertical: 10, horizontal: 9.75),
+          minimumSize: Size(icon != null ? 44 : 40, 38),
+          padding: EdgeInsets.symmetric(vertical: 8, horizontal: 10),
           //adds padding inside the button
           tapTargetSize: MaterialTapTargetSize.shrinkWrap,
           //limits the touch area to the button area
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(5.0),
+            borderRadius: BorderRadius.circular(8.0),
           ),
-          backgroundColor: active == true ? MyTheme.accent80 : null,
+          backgroundColor: on ? cs.primary : cs.surfaceContainerHighest,
+          foregroundColor: fg,
         ),
         child: icon != null
-            ? Icon(icon, size: 14, color: Colors.white)
-            : Text(translate(text),
-                style: TextStyle(color: Colors.white, fontSize: 11)),
+            ? Icon(icon, size: 18, color: fg)
+            : Text(translate(text).trim(),
+                style: TextStyle(
+                    color: fg,
+                    fontSize: 13,
+                    fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
         onPressed: onPressed);
+    return tooltip == null ? button : Tooltip(message: tooltip, child: button);
   }
 
   _updateRect() {
@@ -1109,7 +1142,8 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
                 () => _pin = !_pin,
               ),
           active: _pin,
-          icon: Icons.push_pin),
+          icon: Icons.push_pin,
+          tooltip: _pin ? '取消固定按键栏' : '固定按键栏'),
       wrap(
           ' ... ',
           () => setState(
@@ -1182,16 +1216,16 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
       SizedBox(width: 9999),
       wrap('', () {
         inputModel.inputKey('VK_LEFT');
-      }, icon: Icons.keyboard_arrow_left),
+      }, icon: Icons.keyboard_arrow_left, tooltip: '左方向键'),
       wrap('', () {
         inputModel.inputKey('VK_UP');
-      }, icon: Icons.keyboard_arrow_up),
+      }, icon: Icons.keyboard_arrow_up, tooltip: '上方向键'),
       wrap('', () {
         inputModel.inputKey('VK_DOWN');
-      }, icon: Icons.keyboard_arrow_down),
+      }, icon: Icons.keyboard_arrow_down, tooltip: '下方向键'),
       wrap('', () {
         inputModel.inputKey('VK_RIGHT');
-      }, icon: Icons.keyboard_arrow_right),
+      }, icon: Icons.keyboard_arrow_right, tooltip: '右方向键'),
       wrap(isMac ? 'Cmd+C' : 'Ctrl+C', () {
         sendPrompt(isMac, 'VK_C');
       }),
@@ -1202,16 +1236,22 @@ class _KeyHelpToolsState extends State<KeyHelpTools> {
         sendPrompt(isMac, 'VK_S');
       }),
     ];
-    final space = size.width > 320 ? 4.0 : 2.0;
+    final space = size.width > 320 ? 6.0 : 3.0;
     // 500 ms is long enough for this widget to be built!
     Future.delayed(Duration(milliseconds: 500), () {
       _updateRect();
     });
     return Container(
         key: _key,
-        color: Color(0xAA000000),
+        color: ndMobileDarkTheme()
+            .colorScheme
+            .surfaceContainer
+            .withValues(alpha: 0.92),
         padding: EdgeInsets.only(
-            top: _keyboardVisibilityController.isVisible ? 24 : 4, bottom: 8),
+            left: 6,
+            right: 6,
+            top: _keyboardVisibilityController.isVisible ? 24 : 8,
+            bottom: 8),
         child: Wrap(
           spacing: space,
           runSpacing: space,
@@ -1614,5 +1654,64 @@ class FABLocation extends FloatingActionButtonLocation {
   Offset getOffset(ScaffoldPrelayoutGeometry scaffoldGeometry) {
     final offset = location.getOffset(scaffoldGeometry);
     return Offset(offset.dx + offsetX, offset.dy + offsetY);
+  }
+}
+
+/// A labelled toolbar button for the session toolbar (NewDesk).
+class _NdToolbarButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String tooltip;
+  final VoidCallback? onPressed;
+  final bool selected;
+  const _NdToolbarButton({
+    required this.icon,
+    required this.label,
+    required this.tooltip,
+    required this.onPressed,
+    this.selected = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final enabled = onPressed != null;
+    final fg = !enabled
+        ? cs.onSurface.withValues(alpha: 0.38)
+        : selected
+            ? cs.onSecondaryContainer
+            : cs.onSurfaceVariant;
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onPressed,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 150),
+                width: 48,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: selected ? cs.secondaryContainer : Colors.transparent,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(icon, size: 22, color: fg),
+              ),
+              const SizedBox(height: 4),
+              Text(label,
+                  maxLines: 1,
+                  overflow: TextOverflow.clip,
+                  softWrap: false,
+                  style: theme.textTheme.labelSmall?.copyWith(color: fg)),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
