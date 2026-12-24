@@ -2341,7 +2341,18 @@ async fn secure_tcp_impl(conn: &mut Stream, key: &str, log_on_success: bool) -> 
 /// The server's key exchange on `conn`. `Ok(true)` once the stream is encrypted. `Ok(false)`
 /// when the server sent something else first, nothing parseable, or closed: `secure_tcp`
 /// tolerates that for servers from before the exchange, `secure_tcp_required` does not.
+/// NewDesk：本站的 hbbs 是开源版 rustdesk-server（1.1.16），它从不先发 KeyExchange。
+/// 等它只会在 READ_TIMEOUT（18 秒）后报「Failed to secure tcp: deadline has elapsed」，
+/// 登录统一账号后发起的每个连接（打洞、中转）都会卡在这里失败。
+/// 换成会做密钥交换的服务端后再改成 true。
+pub const RENDEZVOUS_KEY_EXCHANGE: bool = false;
+
 async fn key_exchange(conn: &mut Stream, key: &str, log_on_success: bool) -> ResultType<bool> {
+    if !RENDEZVOUS_KEY_EXCHANGE {
+        // 按「服务器不做密钥交换」处理：secure_tcp 照旧放行，secure_tcp_required 报错，调用方走不加密的退路。
+        let _ = (conn, log_on_success);
+        return Ok(false);
+    }
     let rs_pk = get_rs_pk(key);
     let Some(rs_pk) = rs_pk else {
         bail!("Handshake failed: invalid public key from rendezvous server");

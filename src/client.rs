@@ -859,6 +859,8 @@ impl Client {
         };
 
         let switch_code = interface.get_switch_code();
+        // NewDesk：和 hbbs 之间没有加密时不把登录令牌发过去（开源版 hbbs 也不用它）。
+        let token = if crate::common::RENDEZVOUS_KEY_EXCHANGE { token } else { String::new() };
         let legacy_secure = !key.is_empty() && (!token.is_empty() || !switch_code.is_empty());
         let carries_offer = webrtc_offerer.as_ref().and_then(|g| g.stream()).is_some();
         // Counted from before the key exchange, so the exchange spends the UDP NAT test's own
@@ -1800,6 +1802,8 @@ impl Client {
         let mut succeed = false;
         let mut uuid = "".to_owned();
         let mut ipv4 = true;
+        // NewDesk：同上，没有加密时不把登录令牌发给 hbbs。
+        let token: &str = if crate::common::RENDEZVOUS_KEY_EXCHANGE { token } else { "" };
 
         for i in 1..=3 {
             // use different socket due to current hbbs implementation requiring different nat address for each attempt
@@ -5295,6 +5299,8 @@ async fn hc_connection_(
     let mut conn = connect_tcp(host.clone(), CONNECT_TIMEOUT).await?;
     let key = crate::get_key(true).await;
     crate::secure_tcp(&mut conn, &key).await?;
+    // NewDesk：没有加密时不把登录令牌发给 hbbs。
+    let token = if crate::common::RENDEZVOUS_KEY_EXCHANGE { token } else { String::new() };
     let mut msg_out = RendezvousMessage::new();
     msg_out.set_hc(HealthCheck {
         token,
