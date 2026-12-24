@@ -43,6 +43,10 @@ class ConnectionPage extends StatefulWidget implements PageShape {
 
   @override
   State<ConnectionPage> createState() => _ConnectionPageState();
+
+  /// Bumped to bring the "我的设备" list to front (e.g. sign-in started from
+  /// the settings page, whose progress card lives in that list).
+  static final showDevicesRequest = ValueNotifier<int>(0);
 }
 
 enum _NdList { devices, recent, favorites }
@@ -108,8 +112,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
     if (!isWeb) _initDeviceLists();
   }
 
+  void _onShowDevicesRequest() {
+    if (_showDevices && _list != _NdList.devices) {
+      setState(() => _list = _NdList.devices);
+    }
+  }
+
   void _initDeviceLists() {
     if (_showDevices) _list = _NdList.devices;
+    ConnectionPage.showDevicesRequest.addListener(_onShowDevicesRequest);
     _models = Listenable.merge([
       _login,
       gFFI.groupModel.peersModel,
@@ -975,6 +986,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
 
   @override
   void dispose() {
+    ConnectionPage.showDevicesRequest.removeListener(_onShowDevicesRequest);
     _uniLinksSubscription?.cancel();
     _idController.dispose();
     _idFocusNode.removeListener(onFocusChanged);

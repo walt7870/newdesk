@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/common/widgets/login.dart';
 import 'package:flutter_hbb/mobile/pages/server_page.dart';
 import 'package:flutter_hbb/mobile/pages/settings_page.dart';
 import 'package:flutter_hbb/web/settings_page.dart';
@@ -95,6 +96,18 @@ class HomePageState extends State<HomePage> {
             body: _pages.elementAt(_selectedIndex),
           ),
         ));
+  }
+
+  /// Switch to the connection page's "我的设备" list and start unified
+  /// sign-in there, where its progress is shown. Returns false when that
+  /// list does not exist (the caller then falls back to the login dialog).
+  bool showDevicesAndLogin() {
+    final index = _pages.indexWhere((e) => e is ConnectionPage);
+    if (index < 0 || bind.isDisableGroupPanel()) return false;
+    _onTabSelected(index);
+    ConnectionPage.showDevicesRequest.value++;
+    NewDeskOidcLogin.instance.start();
+    return true;
   }
 
   void _onTabSelected(int index) => setState(() {
