@@ -4769,7 +4769,32 @@ pub async fn handle_hash(
         return true;
     }
 
-    let password = if password.is_empty() {
+    // NewDesk：没有可用密码时，若对方在本人统一登录账号下，向 desk-hub 要一次性凭证当密码用
+    // （见 account_ticket.rs）。凭证不写进 lc.password，不会被记住，断线重连时重新要一张。
+    #[cfg(not(target_os = "ios"))]
+    let ticket_h1: Option<Vec<u8>> = if password.is_empty() && !request_approval {
+        let peer_id = lc.read().unwrap().id.clone();
+        match crate::account_ticket::fetch_account_ticket(&peer_id).await {
+            Some(t) => {
+                let mut hasher = Sha256::new();
+                hasher.update(&t);
+                hasher.update(&hash.salt);
+                Some(hasher.finalize()[..].into())
+            }
+            None => None,
+        }
+    } else {
+        None
+    };
+    #[cfg(target_os = "ios")]
+    let ticket_h1: Option<Vec<u8>> = None;
+
+    let password = if let Some(h1) = ticket_h1 {
+        let mut hasher = Sha256::new();
+        hasher.update(&h1);
+        hasher.update(&hash.challenge);
+        hasher.finalize()[..].into()
+    } else if password.is_empty() {
         // login without password, the remote side can click accept
         if !request_approval {
             interface.msgbox("input-password", "Password Required", "", "");

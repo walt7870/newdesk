@@ -3003,6 +3003,38 @@ impl Connection<'_> {
         }
     }
 
+    /// NewDesk 同账号免密直连：本地密码对不上时，把挑战和应答交给 desk-hub 比对主控端拿到的
+    /// 一次性凭证（见 account_ticket.rs）。通过即视同固定密码登录，不弹「点击接受」；
+    /// 二次验证、可信设备照常走 send_logon_response_and_keep_alive。
+    async fn accept_account_ticket(&mut self, response: &[u8]) -> bool {
+        #[cfg(target_os = "ios")]
+        {
+            let _ = response;
+            return false;
+        }
+        #[cfg(not(target_os = "ios"))]
+        {
+            let Some(viewer) = crate::account_ticket::verify_account_ticket(
+                &self.hash.salt,
+                &self.hash.challenge,
+                response,
+            )
+            .await
+            else {
+                return false;
+            };
+            self.trusted_device = None;
+            self.set_conn_audit_primary_auth(ConnAuditPrimaryAuth::PermanentPassword);
+            log::info!(
+                "#{} account ticket login from {} ({})",
+                self.inner.id(),
+                self.lr.my_id,
+                viewer
+            );
+            true
+        }
+    }
+
     async fn handle_login_request_without_validation(&mut self, lr: &LoginRequest) {
         self.lr = lr.clone();
         // 网页会话的查看者名取 desk-hub 给的统一登录显示名，不信浏览器自报的 my_name；
@@ -3230,6 +3262,22 @@ impl Connection<'_> {
                     self.lr.my_name.clone(),
                     self.authorized,
                 );
+            } else if !lr.password.is_empty()
+                && ((password::approve_mode() == ApproveMode::Click
+                    && !allow_logon_screen_password)
+                    || password::approve_mode() == ApproveMode::Both
+                        && !password::has_valid_password())
+                && self.accept_account_ticket(&lr.password).await
+            {
+                // NewDesk：只允许点击接受时，同账号凭证也直接放行（见 accept_account_ticket）。
+                if !self.send_logon_response_and_keep_alive().await {
+                    return false;
+                }
+                self.try_start_cm(
+                    self.lr.my_id.clone(),
+                    self.lr.my_name.clone(),
+                    self.authorized,
+                );
             } else if (password::approve_mode() == ApproveMode::Click
                 && !allow_logon_screen_password)
                 || password::approve_mode() == ApproveMode::Both && !password::has_valid_password()
@@ -3268,7 +3316,9 @@ impl Connection<'_> {
                 if !res {
                     return true;
                 }
-                if !self.validate_password(allow_logon_screen_password) {
+                if !self.validate_password(allow_logon_screen_password)
+                    && !self.accept_account_ticket(&lr.password).await
+                {
                     self.update_failure_with_scope(failure, false, 0, FailureScope::Default);
                     self.check_update_temporary_password(false);
                     self.send_login_error(crate::client::LOGIN_MSG_PASSWORD_WRONG)

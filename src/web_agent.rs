@@ -58,6 +58,8 @@ const MAX_SESSION_LEN: usize = 128;
 const MAX_OFFER_LEN: usize = 256 * 1024;
 const MAX_VIEWER_NAME_CHARS: usize = 64;
 const DEFAULT_VIEWER_NAME: &str = "网页用户";
+/// 同账号免密直连：poll 里声明的能力名（与 desk-hub 的 CAP_ACCOUNT_TICKET 一致）。
+const CAP_ACCOUNT_TICKET: &str = crate::account_ticket::CAP_ACCOUNT_TICKET;
 
 static STARTED: AtomicBool = AtomicBool::new(false);
 
@@ -278,7 +280,8 @@ enum PollError {
 
 async fn poll_once(ctx: &PollContext) -> Result<PollReply, PollError> {
     let url = format!("{}/api/web-agent/poll", ctx.api);
-    let body = json!({ "id": ctx.id, "uuid": ctx.uuid });
+    // caps：声明本机支持同账号免密直连，desk-hub 才会给连本机的主控端签凭证。
+    let body = json!({ "id": ctx.id, "uuid": ctx.uuid, "caps": [CAP_ACCOUNT_TICKET] });
     let (status, text) = post_json(&url, &ctx.token, &body, POLL_TIMEOUT)
         .await
         .map_err(|err| PollError::Other(format!("request failed: {}", err)))?;
@@ -587,3 +590,4 @@ mod tests {
         assert_eq!(ip.octets()[..3], [192, 0, 2]);
     }
 }
+
