@@ -78,8 +78,14 @@ Future<void> ndFitWindowToRemote(FFI ffi) async {
   final fit = math.min(curW / rw, curH / rh);
   if ((curW - rw * fit).abs() < 8 && (curH - rh * fit).abs() < 8) return;
 
-  final left = vis.left + (vis.width - width) / 2;
-  final top = vis.top + (vis.height - height) / 2;
+  // 以当前窗口中心为基准，再夹到可见区域内。和「调整窗口」一样只用 getFrame / visibleFrame 的
+  // 同一套坐标，不自己假设原点在左上还是左下（macOS 的屏幕坐标原点在左下）。
+  var left = frame.left + (frame.width - width) / 2;
+  var top = frame.top + (frame.height - height) / 2;
+  if (left < vis.left) left = vis.left;
+  if (top < vis.top) top = vis.top;
+  if (left + width > vis.right) left = vis.right - width;
+  if (top + height > vis.bottom) top = vis.bottom - height;
   try {
     await wc.setFrame(Rect.fromLTWH(left, top, width, height));
   } catch (_) {

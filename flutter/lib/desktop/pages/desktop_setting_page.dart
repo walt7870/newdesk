@@ -2467,85 +2467,215 @@ class _Account extends StatefulWidget {
 }
 
 class _AccountState extends State<_Account> {
+  // NewDesk：账户页按「资料卡 + 能做什么 + 退出」组织，登录、登录中、失败、已登录各有完整的一屏，
+  // 不再是一行「登出 (x)」按钮。登录与首页共用 NewDeskOidcLogin（统一登录）。
+  final _login = NewDeskOidcLogin.instance;
+
   @override
   Widget build(BuildContext context) {
     final scrollController = ScrollController();
     return ListView(
       controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(28, 24, 28, 24),
       children: [
-        _Card(title: 'Account', children: [useInfo(), accountAction()]),
+        Obx(() => AnimatedBuilder(
+              animation: _login,
+              builder: (context, _) => gFFI.userModel.isLogin
+                  ? _signedIn(context)
+                  : _signedOut(context),
+            )),
       ],
     ).marginOnly(bottom: _kListViewBottomMargin);
   }
 
-  Widget accountAction() {
-    return Obx(() => _Button(
-        gFFI.userModel.userName.value.isEmpty
-            ? 'Login'
-            : '${translate('Logout')} (${gFFI.userModel.accountLabelWithHandle})',
-        () => {
-              gFFI.userModel.userName.value.isEmpty
-                  ? loginDialog()
-                  : logOutConfirmDialog()
-            }));
-  }
-
-  Widget useInfo() {
-    // 已登录时在分组第一行显示头像、名字和用户名；不再在组里再套一层卡片。
-    return Obx(() => Offstage(
-          offstage: gFFI.userModel.userName.value.isEmpty,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 2),
-            child: Builder(builder: (context) {
-              final avatarWidget = _buildUserAvatar();
-              return Row(
-                children: [
-                  if (avatarWidget != null) avatarWidget,
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          gFFI.userModel.displayNameOrUserName,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: const TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(height: 2),
-                        SelectionArea(
-                          child: Text(
-                            '@${gFFI.userModel.userName.value}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color:
-                                  Theme.of(context).textTheme.bodySmall?.color,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              );
-            }),
-          ),
-        ));
-  }
-
-  Widget? _buildUserAvatar() {
-    // Resolve relative avatar path at display time
-    final avatar =
-        bind.mainResolveAvatarUrl(avatar: gFFI.userModel.avatar.value);
-    return buildAvatarWidget(
-      avatar: avatar,
-      size: 36,
+  Widget _avatar(BuildContext context, String name, {double size = 56}) {
+    final c = NdPalette.of(context);
+    final url = bind.mainResolveAvatarUrl(avatar: gFFI.userModel.avatar.value);
+    final img = url.isEmpty ? null : buildAvatarWidget(avatar: url, size: size);
+    if (img != null) return img;
+    final t = name.trim();
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(color: c.ps, shape: BoxShape.circle),
+      alignment: Alignment.center,
+      child: Text(t.isEmpty ? '?' : t.characters.first.toUpperCase(),
+          style: TextStyle(
+              fontSize: size * 0.42, fontWeight: FontWeight.w700, color: c.pt)),
     );
+  }
+
+  Widget _benefit(BuildContext context, IconData icon, String title, String sub) {
+    final c = NdPalette.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(icon, size: 18, color: c.p),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(title,
+                style: TextStyle(
+                    fontSize: 13, fontWeight: FontWeight.w600, color: c.t1)),
+            const SizedBox(height: 2),
+            Text(sub, style: TextStyle(fontSize: 12, color: c.t3)),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  Widget _benefits(BuildContext context, {required bool active}) {
+    final c = NdPalette.of(context);
+    return NdBox(
+      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 4, bottom: 4),
+          child: Text(active ? '已为这台电脑开启' : '登录后可以',
+              style: TextStyle(fontSize: 12, color: c.t3)),
+        ),
+        _benefit(context, Icons.devices_rounded, '在所有设备上找到这台电脑',
+            '同一账号下的电脑和手机会出现在「我的设备」里，点一下就能连。'),
+        _benefit(context, Icons.lock_open_rounded, '同账号设备之间免密连接',
+            '不用记设备密码，也不用对方点「接受」。'),
+        _benefit(context, Icons.system_update_alt_rounded, '新版本一键升级',
+            '有新版本时在侧栏提示，点「更新」自动装好。'),
+      ]),
+    );
+  }
+
+  Widget _signedIn(BuildContext context) {
+    final c = NdPalette.of(context);
+    final user = gFFI.userModel;
+    final name = user.displayNameOrUserName;
+    final handle = user.userName.value;
+    final showHandle = handle.isNotEmpty && handle != name;
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      NdBox(
+        child: Row(children: [
+          _avatar(context, name),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w700, color: c.t1)),
+              const SizedBox(height: 4),
+              Row(children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration:
+                      BoxDecoration(color: c.ok, shape: BoxShape.circle),
+                ),
+                const SizedBox(width: 6),
+                Flexible(
+                  child: Text(
+                      showHandle ? '已登录 · @$handle · 统一登录' : '已登录 · 统一登录',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 12, color: c.t3)),
+                ),
+              ]),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          NdButton(
+            text: '在网页管理',
+            icon: Icons.open_in_new_rounded,
+            onPressed: () => launchUrl(Uri.parse('${kNdWebsite}app/'),
+                mode: LaunchMode.externalApplication),
+          ),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      _benefits(context, active: true),
+      const SizedBox(height: 24),
+      Row(children: [
+        NdButton(
+          text: '退出登录',
+          icon: Icons.logout_rounded,
+          kind: NdButtonKind.danger,
+          onPressed: logOutConfirmDialog,
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Text('退出后仍可以用设备 ID 和密码连接。',
+              style: TextStyle(fontSize: 12, color: c.t3)),
+        ),
+      ]),
+    ]);
+  }
+
+  Widget _signedOut(BuildContext context) {
+    final c = NdPalette.of(context);
+    final phase = _login.phase;
+    final busy = _login.inProgress;
+    final String status;
+    switch (phase) {
+      case NewDeskLoginPhase.preparing:
+        status = '正在打开登录页…';
+        break;
+      case NewDeskLoginPhase.waiting:
+        status = '已在浏览器打开登录页，完成登录后会自动回到这里。';
+        break;
+      case NewDeskLoginPhase.finishing:
+        status = '登录成功，正在同步账号…';
+        break;
+      default:
+        status = '用统一登录账号登录，和你的其他设备连在一起。';
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      NdBox(
+        child: Row(children: [
+          _avatar(context, ''),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('还没有登录',
+                  style: TextStyle(
+                      fontSize: 18, fontWeight: FontWeight.w700, color: c.t1)),
+              const SizedBox(height: 4),
+              Text(status, style: TextStyle(fontSize: 12, color: c.t3)),
+              if (phase == NewDeskLoginPhase.failed && _login.error.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: NdErrorText(message: _login.error),
+                ),
+              if (phase == NewDeskLoginPhase.waiting && _login.url.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 6),
+                  child: Wrap(spacing: 12, children: [
+                    InkWell(
+                        onTap: _login.openUrl,
+                        child: Text('重新打开登录页',
+                            style: TextStyle(fontSize: 12, color: c.p))),
+                    InkWell(
+                        onTap: _login.copyUrl,
+                        child: Text('复制链接',
+                            style: TextStyle(fontSize: 12, color: c.p))),
+                  ]),
+                ),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          if (busy)
+            NdButton(text: '取消', onPressed: _login.cancel)
+          else
+            NdButton(
+              text: phase == NewDeskLoginPhase.failed ? '重新登录' : '登录',
+              icon: Icons.login_rounded,
+              kind: NdButtonKind.primary,
+              onPressed: _login.start,
+            ),
+        ]),
+      ),
+      const SizedBox(height: 16),
+      _benefits(context, active: false),
+    ]);
   }
 }
 

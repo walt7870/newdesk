@@ -1128,17 +1128,28 @@ Future<bool?> verificationCodeDialog(
 }
 
 void logOutConfirmDialog() {
+  // NewDesk：说清楚退出会影响什么，确认按钮写「退出登录」并用警示色，取消在前。
   gFFI.dialogManager.show((setState, close, context) {
     submit() {
       close();
       gFFI.userModel.logOut();
     }
 
+    final name = gFFI.userModel.displayNameOrUserName;
     return CustomAlertDialog(
-      content: Text(translate("logout_tip")),
+      title: Text('退出登录${name.isEmpty ? '' : '「$name」'}？'),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: const Text(
+            '退出后，这台设备和你账号下的其他设备之间不能再免密连接，也不会收到新版本提示；'
+            '用设备 ID 和密码连接不受影响。随时可以重新登录。'),
+      ),
       actions: [
-        dialogButton(translate("Cancel"), onPressed: close, isOutline: true),
-        dialogButton(translate("OK"), onPressed: submit),
+        dialogButton('取消', onPressed: close, isOutline: true),
+        dialogButton('退出登录',
+            onPressed: submit,
+            buttonStyle: ButtonStyle(
+                backgroundColor: MaterialStatePropertyAll(Colors.red[600]))),
       ],
       onSubmit: submit,
       onCancel: close,
