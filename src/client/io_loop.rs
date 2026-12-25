@@ -1576,9 +1576,12 @@ impl<T: InvokeUiSession> Remote<T> {
         });
         let custom_fps = self.handler.lc.read().unwrap().custom_fps.clone();
         let custom_fps = custom_fps.lock().unwrap().clone();
-        let mut custom_fps = custom_fps.unwrap_or(30);
+        // NewDesk：没有手动设帧率（「均衡」「清晰」「流畅」档）时，自动帧率最高到 60，原版是 30。
+        // 网络或解码跟不上时下面的自动调节照样往下降。
+        const NEWDESK_DEFAULT_FPS: usize = 60;
+        let mut custom_fps = custom_fps.unwrap_or(NEWDESK_DEFAULT_FPS);
         if custom_fps < 5 || custom_fps > 120 {
-            custom_fps = 30;
+            custom_fps = NEWDESK_DEFAULT_FPS;
         }
         let inactive_threshold = 15;
         let max_queue_len = self
