@@ -192,14 +192,13 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
 
   @override
   Widget build(BuildContext context) {
+    final tag = ConnectionTypeState.tag(widget.id);
+    if (!Get.isRegistered<ConnectionType>(tag: tag)) {
+      return const SizedBox.shrink();
+    }
+    final ct = ConnectionTypeState.find(widget.id);
     return Obx(() {
-      ConnectionType ct;
-      try {
-        ct = ConnectionTypeState.find(widget.id);
-      } catch (_) {
-        return const SizedBox.shrink();
-      }
-      // Touch the observables before the validity check so Obx subscribes.
+      // Read every observable before the validity check so Obx subscribes.
       final secureStr = ct.secure.value;
       final directStr = ct.direct.value;
       ct.stream_type.value;
@@ -216,7 +215,9 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
   Widget _buildChip(BuildContext context, bool direct, bool secure) {
     final c = NdPalette.of(context);
     final qm = widget.ffi.qualityMonitorModel;
-    final delay = int.tryParse(qm.data.delay ?? '');
+    // Only show a latency the session actually measured (TestDelay).
+    final parsedDelay = int.tryParse(qm.data.delay ?? '');
+    final delay = (parsedDelay != null && parsedDelay > 0) ? parsedDelay : null;
     final shown = qm.show;
     final dotColor = direct ? c.ok : (c.dark ? _kNdRelayDark : _kNdRelayLight);
     final modeText = direct ? '直连' : '中转';

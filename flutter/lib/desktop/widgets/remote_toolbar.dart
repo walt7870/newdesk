@@ -346,6 +346,7 @@ class _ToolbarTheme {
 
   // NewDesk toolbar surface and buttons.
   static const double ndToolbarRadius = 12;
+  static const double ndLabelsMinWidth = 820;
   static const double ndButtonHMargin = 1;
   static const double ndButtonVMargin = 3;
   static const ButtonStyle ndButtonStyle = ButtonStyle(
@@ -818,7 +819,6 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
       BuildContext context, _ToolbarEdge edge, bool isHorizontal) {
     final vertical = !isHorizontal;
     final List<Widget> toolbarItems = [];
-    toolbarItems.add(_buildInlineGrip(isHorizontal));
     // Connection status (直连/中转 + 加密 + 延迟); tap toggles quality monitor.
     toolbarItems.add(NdConnStatusChip(
         id: widget.id, ffi: widget.ffi, vertical: vertical));
@@ -918,35 +918,54 @@ class _RemoteToolbarState extends State<RemoteToolbar> {
     // outerAxis: how the toolbar block and the handle stack against each other
     // (perpendicular to the dock edge, so the handle hangs off the interior face).
     final innerAxis = isHorizontal ? Axis.horizontal : Axis.vertical;
-    final toolbarMaterial = Material(
-      elevation: _ToolbarTheme.elevation,
-      shadowColor: MyTheme.color(context).shadow,
-      color: c.canvas,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: toolbarBorderRadius,
-        side: BorderSide(color: c.line, width: 1),
-      ),
-      child: SingleChildScrollView(
-        scrollDirection: innerAxis,
-        child: Theme(
-          data: themeData(),
-          child: NdToolbarLayout(
-            showLabels: isHorizontal,
-            child: Padding(
-              padding: isHorizontal
-                  ? const EdgeInsets.symmetric(horizontal: 4)
-                  : const EdgeInsets.symmetric(vertical: 4),
-              child: Flex(
-                direction: innerAxis,
-                mainAxisSize: MainAxisSize.min,
-                children: toolbarItems,
-              ),
+    Widget buildMaterial(bool showLabels) => Material(
+          elevation: _ToolbarTheme.elevation,
+          shadowColor: MyTheme.color(context).shadow,
+          color: c.canvas,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: toolbarBorderRadius,
+            side: BorderSide(color: c.line, width: 1),
+          ),
+          child: Padding(
+            padding: isHorizontal
+                ? const EdgeInsets.symmetric(horizontal: 4)
+                : const EdgeInsets.symmetric(vertical: 4),
+            child: Flex(
+              direction: innerAxis,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // Grip stays outside the scroll view so it is never scrolled
+                // away and never competes with scrolling.
+                _buildInlineGrip(isHorizontal),
+                Flexible(
+                  child: SingleChildScrollView(
+                    scrollDirection: innerAxis,
+                    child: Theme(
+                      data: themeData(),
+                      child: NdToolbarLayout(
+                        showLabels: showLabels,
+                        child: Flex(
+                          direction: innerAxis,
+                          mainAxisSize: MainAxisSize.min,
+                          children: toolbarItems,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-      ),
-    );
+        );
+    // Labels need roughly 820px; narrower windows (e.g. a portrait phone
+    // peer) fall back to icons + tooltips so 收起/断开 stay on screen.
+    final toolbarMaterial = isHorizontal
+        ? LayoutBuilder(
+            builder: (context, constraints) => buildMaterial(
+                constraints.maxWidth >= _ToolbarTheme.ndLabelsMinWidth),
+          )
+        : buildMaterial(false);
     // Drag grip, fullscreen and collapse live inside the toolbar now; there
     // is no separate handle hanging off it. A small outer margin keeps the
     // pill off the window edge.
