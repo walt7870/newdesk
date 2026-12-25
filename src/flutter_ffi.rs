@@ -1869,6 +1869,7 @@ pub fn cm_get_clients_length() -> usize {
 
 pub fn main_init(app_dir: String, custom_client_config: String) {
     initialize(&app_dir, &custom_client_config);
+    crate::common::migrate_newdesk_peer_defaults();
     crate::keyboard::shortcuts::reload_from_config();
 }
 

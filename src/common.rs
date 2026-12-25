@@ -2586,12 +2586,47 @@ pub fn load_newdesk_config() {
             }
         }
         drop(defaults);
+        // 会话显示默认值：桌面端「适应窗口」（远端屏幕比窗口大时不随鼠标拖动画面），帧率 60。
+        // 只是默认值，用户在工具栏里改过的照旧按每台设备保存。
+        {
+            let mut display = config::DEFAULT_DISPLAY_SETTINGS.write().unwrap();
+            display.insert(config::keys::OPTION_VIEW_STYLE.to_owned(), "adaptive".to_owned());
+            display.insert(config::keys::OPTION_CUSTOM_FPS.to_owned(), "60".to_owned());
+        }
         // 只保留统一登录（OIDC）：登录对话框隐藏账号密码输入（移动端与桌面端共用）。
         config::BUILTIN_SETTINGS
             .write()
             .unwrap()
             .insert("hide-account-password-login".to_owned(), "Y".to_owned());
     });
+}
+
+/// NewDesk：早先版本把「原始尺寸」和 30 帧当默认值写进了每台设备的配置，升级后统一改一次，
+/// 之后尊重用户在工具栏里的选择。只在界面进程启动时跑一次。
+pub fn migrate_newdesk_peer_defaults() {
+    const FLAG: &str = "nd-peer-defaults-v1";
+    if config::LocalConfig::get_option(FLAG) == "Y" {
+        return;
+    }
+    let mut changed = 0;
+    for (id, _, mut peer) in config::PeerConfig::peers(None) {
+        let mut store = false;
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
+        if peer.view_style == "original" {
+            peer.view_style = "adaptive".to_owned();
+            store = true;
+        }
+        if peer.options.get(config::keys::OPTION_CUSTOM_FPS).map(|v| v == "30").unwrap_or(false) {
+            peer.options.remove(config::keys::OPTION_CUSTOM_FPS);
+            store = true;
+        }
+        if store {
+            peer.store(&id);
+            changed += 1;
+        }
+    }
+    log::info!("migrated display defaults of {} peers", changed);
+    config::LocalConfig::set_option(FLAG.to_owned(), "Y".to_owned());
 }
 
 pub fn load_custom_client() {
