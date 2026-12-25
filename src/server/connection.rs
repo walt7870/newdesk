@@ -2104,6 +2104,12 @@ impl Connection<'_> {
                 json!(privacy_mode::get_supported_privacy_mode_impl()),
             );
         }
+        // NewDesk：告诉主控这台电脑是否停在锁屏 / 登录界面，主控据此提示「对方已锁屏 · 解锁」。
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
+        platform_additions.insert(
+            "nd_locked".into(),
+            json!(crate::platform::is_prelogin() || crate::platform::is_locked()),
+        );
 
         #[cfg(any(target_os = "windows", feature = "unix-file-copy-paste"))]
         {

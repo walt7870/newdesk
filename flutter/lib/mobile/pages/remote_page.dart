@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter_hbb/desktop/widgets/newdesk/nd_session.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common/shared_state.dart';
 import 'package:flutter_hbb/common/widgets/toolbar.dart';
@@ -91,6 +92,8 @@ class RemotePage extends StatefulWidget {
 class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   Timer? _timer;
   bool _showBar = !isWebDesktop;
+  // NewDesk：控制横屏的电脑时自动转成横屏铺满，用户可在工具栏切回竖屏（记住选择）。
+  bool _ndLandscape = false;
   bool _showGestureHelp = false;
   String _value = '';
   Orientation? _currentOrientation;
@@ -147,6 +150,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         .changeCurrentKey(MessageKey(widget.id, ChatModel.clientModeID));
     _blockableOverlayState.applyFfi(gFFI);
     gFFI.imageModel.addCallbackOnFirstImage((String peerId) {
+      _ndAutoLandscape();
       gFFI.recordingModel
           .updateStatus(bind.sessionGetIsRecording(sessionId: gFFI.sessionId));
       if (gFFI.recordingModel.start) {
@@ -215,6 +219,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     gFFI.dialogManager.dismissAll();
     await SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual,
         overlays: SystemUiOverlay.values);
+    if (_ndLandscape) {
+      await SystemChrome.setPreferredOrientations([]);
+    }
     WakelockManager.disable(_uniqueKey);
     await keyboardSubscription.cancel();
     removeSharedStates(widget.id);
@@ -567,13 +574,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               }
                               return Container(
                                 color: MyTheme.canvasColor,
-                                child: withKeyHelpTools(
-                                    inputModel.isPhysicalMouse.value
-                                        ? getBodyForMobile()
-                                        : RawTouchGestureDetectorRegion(
-                                            child: getBodyForMobile(),
-                                            ffi: gFFI,
-                                          )),
+                                child: Stack(children: [
+                                  withKeyHelpTools(
+                                      inputModel.isPhysicalMouse.value
+                                          ? getBodyForMobile()
+                                          : RawTouchGestureDetectorRegion(
+                                              child: getBodyForMobile(),
+                                              ffi: gFFI,
+                                            )),
+                                  NdLockedBanner(ffi: gFFI, top: 12),
+                                ]),
                               );
                             }),
                           ),
@@ -604,6 +614,32 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
   }
 
+  static const _kNdAutoLandscape = 'nd-auto-landscape';
+
+  bool get _ndRemoteIsLandscape {
+    final w = gFFI.canvasModel.getDisplayWidth();
+    final h = gFFI.canvasModel.getDisplayHeight();
+    return w > 0 && h > 0 && w > h;
+  }
+
+  /// 首帧后：对方是横屏的电脑、手机正竖着拿时，转成横屏铺满（像看视频一样），不留大片黑边。
+  void _ndAutoLandscape() {
+    if (!isAndroid || gFFI.ffiModel.isPeerAndroid) return;
+    if (bind.mainGetLocalOption(key: _kNdAutoLandscape) == 'N') return;
+    if (!_ndRemoteIsLandscape) return;
+    _ndSetLandscape(true, remember: false);
+  }
+
+  Future<void> _ndSetLandscape(bool on, {bool remember = true}) async {
+    if (remember) {
+      await bind.mainSetLocalOption(key: _kNdAutoLandscape, value: on ? 'Y' : 'N');
+    }
+    await SystemChrome.setPreferredOrientations(on
+        ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]
+        : [DeviceOrientation.portraitUp]);
+    if (mounted) setState(() => _ndLandscape = on);
+  }
+
   /// Session toolbar (NewDesk): labelled buttons on a dark M3 surface. It stays
   /// in the Scaffold's bottomNavigationBar slot, so the canvas size and the
   /// gesture region are the same as before; only the look and labels changed.
@@ -630,6 +666,15 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
             setState(() => _showEdit = false);
             showOptions(context, widget.id, gFFI.dialogManager);
           },
+        ),
+      if (isAndroid && !gFFI.ffiModel.isPeerAndroid)
+        _NdToolbarButton(
+          icon: _ndLandscape
+              ? Icons.stay_current_portrait_rounded
+              : Icons.stay_current_landscape_rounded,
+          label: _ndLandscape ? '竖屏' : '横屏',
+          tooltip: _ndLandscape ? '切回竖屏' : '横屏铺满显示',
+          onPressed: () => _ndSetLandscape(!_ndLandscape),
         ),
       if (showKeyboardTools)
         _NdToolbarButton(

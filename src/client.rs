@@ -3060,10 +3060,16 @@ impl LoginConfigHandler {
     /// Check if the client should auto login.
     /// Return password if the client should auto login, otherwise return empty string.
     pub fn should_auto_login(&self) -> String {
+        self.should_auto_login_with(false)
+    }
+
+    /// NewDesk：对方自己能判断是否在锁屏（见 [`is_peer_handling_os_login`]）时，记住了系统密码并勾了
+    /// 「自动解锁」就够了，不再要求同时开「会话结束后锁屏」：密码只在对方正停在锁屏界面时才会被输入。
+    pub fn should_auto_login_with(&self, peer_checks_lock: bool) -> String {
         if get_builtin_option(keys::OPTION_HIDE_TOOLBAR_OS_PASSWORD) == "Y" {
             return String::new();
         }
-        let l = self.lock_after_session_end.v;
+        let l = self.lock_after_session_end.v || peer_checks_lock;
         let a = !self.get_option("auto-login").is_empty();
         let p = self.get_option("os-password");
         if !p.is_empty() && l && a {
@@ -4503,7 +4509,7 @@ pub fn auto_login(p: String, pi: &PeerInfo, interface: impl Interface) {
 }
 
 /// Windows and macOS peers from the 1.5.1 release handle `os_login`.
-fn is_peer_handling_os_login(pi: &PeerInfo) -> bool {
+pub(crate) fn is_peer_handling_os_login(pi: &PeerInfo) -> bool {
     (pi.platform == crate::common::PLATFORM_WINDOWS || pi.platform == crate::common::PLATFORM_MACOS)
         && hbb_common::get_version_number(&pi.version) >= hbb_common::get_version_number("1.5.1")
 }
@@ -5888,6 +5894,18 @@ mod auto_login_tests {
 
         assert!(hidden.is_empty());
         assert_eq!(visible, "saved");
+    }
+
+    #[test]
+    fn peer_that_checks_lock_auto_logins_without_lock_after_session_end() {
+        let mut login = LoginConfigHandler::default();
+        let options = &mut login.config.options;
+        options.insert("auto-login".into(), "Y".into());
+        options.insert("os-password".into(), "saved".into());
+        assert!(login.should_auto_login().is_empty());
+        assert_eq!(login.should_auto_login_with(true), "saved");
+        login.config.options.remove("auto-login");
+        assert!(login.should_auto_login_with(true).is_empty());
     }
 }
 

@@ -11,6 +11,7 @@ import 'package:flutter_hbb/models/state_model.dart';
 import '../../consts.dart';
 import '../../common/widgets/overlay.dart';
 import '../../common/widgets/remote_input.dart';
+import 'package:flutter_hbb/desktop/widgets/newdesk/nd_session.dart';
 import '../../common.dart';
 import '../../common/widgets/dialog.dart';
 import '../../common/widgets/toolbar.dart';
@@ -161,6 +162,8 @@ class _RemotePageState extends State<RemotePage>
     Get.put<FFI>(_ffi, tag: widget.id);
     _ffi.imageModel.addCallbackOnFirstImage((String peerId) {
       _ffi.canvasModel.activateLocalCursor();
+      // NewDesk：按对方屏幕比例调整窗口，「适应窗口」时两侧不留黑边。
+      ndFitWindowToRemote(_ffi);
       showKBLayoutTypeChooserIfNeeded(
           _ffi.ffiModel.pi.platform, _ffi.dialogManager);
       _ffi.recordingModel
@@ -782,6 +785,7 @@ class _RemotePageState extends State<RemotePage>
                             ));
                       }
                     }(),
+              NdLockedBanner(ffi: _ffi),
               // Use Overlay to enable rebuild every time on menu button click.
               // Hide toolbar when relative mouse mode is active to prevent
               // cursor from escaping to toolbar area.

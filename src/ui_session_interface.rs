@@ -1841,7 +1841,11 @@ impl<T: InvokeUiSession> Interface for Session<T> {
             }
             if !self.is_view_camera() {
                 self.try_change_init_resolution(pi.current_display);
-                let p = self.lc.read().unwrap().should_auto_login();
+                let p = self
+                    .lc
+                    .read()
+                    .unwrap()
+                    .should_auto_login_with(crate::client::is_peer_handling_os_login(&pi));
                 if !p.is_empty() {
                     crate::client::auto_login(p, &pi, self.clone());
                 }
