@@ -160,7 +160,7 @@ class NdToolDivider extends StatelessWidget {
 
 /// Connection status chip: direct/relay dot + text, lock when encrypted, and
 /// the latest measured latency from the quality monitor (only when reported).
-/// Tapping toggles the existing quality monitor overlay.
+/// Tapping toggles inline quality measurements.
 class NdConnStatusChip extends StatefulWidget {
   final String id;
   final FFI ffi;
@@ -227,6 +227,17 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
     final tip = StringBuffer(direct ? '直连：与对方设备点对点连接' : '中转：经服务器转发');
     tip.write(secure ? '\n连接已加密' : '\n连接未加密');
     if (delay != null) tip.write('\n延迟 $delay ms');
+    final data = qm.data;
+    if (shown) {
+      if (data.fps != null) tip.write('\n帧率 ${data.fps} FPS');
+      if (data.speed != null) tip.write('\n网速 ${data.speed}');
+      if (data.targetBitrate != null) {
+        tip.write('\n目标码率 ${data.targetBitrate} kbps');
+      }
+      if (data.codecFormat != null) tip.write('\n编码 ${data.codecFormat}');
+      if (data.chroma != null) tip.write('\n色度采样 ${data.chroma}');
+      if (qm.webrtcTransport != null) tip.write('\n传输 ${qm.webrtcTransport}');
+    }
     tip.write(shown ? '\n点击隐藏连接质量' : '\n点击显示连接质量');
 
     final dot = Container(
@@ -240,6 +251,18 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
       fontWeight: FontWeight.w500,
       color: c.t1,
     );
+
+    Widget metric(String text, double width) => SizedBox(
+          width: width,
+          child: Text(text,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              textAlign: TextAlign.end,
+              style: textStyle.copyWith(
+                color: c.t2,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              )),
+        );
 
     final Widget content = widget.vertical
         ? Column(
@@ -258,16 +281,9 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
               Text(modeText, style: textStyle),
               const SizedBox(width: 4),
               Icon(lockIcon, size: 13, color: lockColor),
-              if (delay != null) ...[
-                const SizedBox(width: 6),
-                Text(
-                  '$delay ms',
-                  style: textStyle.copyWith(
-                    color: c.t2,
-                    fontFeatures: const [FontFeature.tabularFigures()],
-                  ),
-                ),
-              ],
+              if (delay != null) metric('$delay ms', 55),
+              if (shown && data.fps != null) metric('${data.fps} FPS', 58),
+              if (shown && data.speed != null) metric(data.speed!, 90),
             ],
           );
 
@@ -298,12 +314,13 @@ class _NdConnStatusChipState extends State<NdConnStatusChip> {
             margin: widget.vertical
                 ? const EdgeInsets.symmetric(vertical: 2)
                 : const EdgeInsets.symmetric(horizontal: 2),
-            alignment: Alignment.center,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(8),
             ),
-            child: content,
+            // Shrink-wrap both axes, including the bounded cross axis of
+            // the toolbar scroll view, while centering in the minimum size.
+            child: Center(widthFactor: 1, heightFactor: 1, child: content),
           ),
         ),
       ),

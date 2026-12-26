@@ -1008,14 +1008,25 @@ class _RemotePageState extends State<RemotePage>
                   zoomCursor: _zoomCursor,
                 )));
     }
-    paints.add(
-      Positioned(
-        top: 10,
-        right: 10,
-        child: _buildRawTouchAndPointerRegion(
-            QualityMonitor(_ffi.qualityMonitorModel), null, null),
-      ),
-    );
+    // Scale the image and remote cursor together. The toolbar
+    // and local hit regions stay in window coordinates.
+    if (isMacOS) {
+      final desktop = Stack(children: paints);
+      paints = [
+        ClipRect(
+          child: Selector<CanvasModel, Offset>(
+            selector: (_, canvas) => canvas.desktopStretch,
+            builder: (_, stretch, child) => Transform.scale(
+              scaleX: stretch.dx,
+              scaleY: stretch.dy,
+              transformHitTests: false,
+              child: child,
+            ),
+            child: desktop,
+          ),
+        ),
+      ];
+    }
     return Stack(
       children: paints,
     );

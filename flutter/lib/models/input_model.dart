@@ -40,13 +40,25 @@ class CanvasCoords {
   ScrollStyle scrollStyle = ScrollStyle.scrollauto;
   Size size = Size.zero;
 
+  Offset stretch = const Offset(1, 1);
+
   CanvasCoords();
+
+  // Undo the centered desktop transform before the normal scroll/zoom
+  // mapping. Pointer events use window coordinates even under Transform.
+  Offset unscaleDesktop(double x, double y) {
+    final center = size.center(Offset.zero);
+    return Offset(center.dx + (x - center.dx) / stretch.dx,
+        center.dy + (y - center.dy) / stretch.dy);
+  }
 
   Map<String, dynamic> toJson() {
     return {
       'x': x,
       'y': y,
       'scale': scale,
+      'stretchX': stretch.dx,
+      'stretchY': stretch.dy,
       'scrollX': scrollX,
       'scrollY': scrollY,
       'scrollStyle': scrollStyle.toJson(),
@@ -62,6 +74,7 @@ class CanvasCoords {
     model.x = json['x'];
     model.y = json['y'];
     model.scale = json['scale'];
+    model.stretch = Offset(json['stretchX'] ?? 1.0, json['stretchY'] ?? 1.0);
     model.scrollX = json['scrollX'];
     model.scrollY = json['scrollY'];
     model.scrollStyle =
@@ -75,6 +88,7 @@ class CanvasCoords {
     coords.x = model.x;
     coords.y = model.y;
     coords.scale = model.scale;
+    coords.stretch = model.desktopStretch;
     coords.scrollX = model.scrollX;
     coords.scrollY = model.scrollY;
     coords.scrollStyle = model.scrollStyle;
@@ -2344,6 +2358,11 @@ class InputModel {
     final nearThr = 3;
     var nearRight = (canvas.size.width - x) < nearThr;
     var nearBottom = (canvas.size.height - y) < nearThr;
+    if (canvas.stretch != const Offset(1, 1)) {
+      final point = canvas.unscaleDesktop(x, y);
+      x = point.dx;
+      y = point.dy;
+    }
     final imageWidth = rect.width * canvas.scale;
     final imageHeight = rect.height * canvas.scale;
     if (canvas.scrollStyle != ScrollStyle.scrollauto) {

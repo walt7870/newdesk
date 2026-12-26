@@ -2176,6 +2176,21 @@ class ViewStyle {
         displayHeight,
       ).hashCode;
 
+  // Fill conventional desktop windows, including a 1300x740 window with a
+  // tab bar showing a 3024x1964 Mac. Preserve proportions for larger mismatches
+  // such as portrait phones and ultrawide monitors.
+  Offset get adaptiveStretch {
+    const identity = Offset(1, 1);
+    if (style != kRemoteViewStyleAdaptive ||
+        width <= 0 || height <= 0 || displayWidth <= 0 || displayHeight <= 0) {
+      return identity;
+    }
+    final ratio = (width / height) / (displayWidth / displayHeight);
+    const maxStretch = 1.25;
+    if (ratio > maxStretch || ratio < 1 / maxStretch) return identity;
+    return ratio > 1 ? Offset(ratio, 1) : Offset(1, 1 / ratio);
+  }
+
   double get scale {
     double s = 1.0;
     if (style == kRemoteViewStyleAdaptive) {
@@ -2309,6 +2324,8 @@ class CanvasModel with ChangeNotifier {
   Size get size => _size;
   ScrollStyle get scrollStyle => _scrollStyle;
   ViewStyle get viewStyle => _lastViewStyle;
+  Offset get desktopStretch =>
+      isMacOS ? viewStyle.adaptiveStretch : const Offset(1, 1);
   RxBool get imageOverflow => _imageOverflow;
 
   void setLocked(bool value) {

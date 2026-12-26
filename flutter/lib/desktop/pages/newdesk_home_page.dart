@@ -703,7 +703,7 @@ class _NewDeskHomePageState extends State<NewDeskHomePage> with WindowListener {
             ),
           if (_accountEnabled) ...[
             const SizedBox(width: 6),
-            _avatarMenu(context),
+            Obx(() => _avatarMenu(context)),
           ],
         ],
       ),
