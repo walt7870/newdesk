@@ -27,6 +27,7 @@ import '../../utils/image.dart';
 import '../widgets/dialog.dart';
 import '../widgets/custom_scale_widget.dart';
 import '../widgets/nd_mobile.dart';
+import '../widgets/session_viewport.dart';
 
 final initText = '1' * 1024;
 
@@ -574,16 +575,16 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                               }
                               return Container(
                                 color: MyTheme.canvasColor,
-                                child: Stack(children: [
-                                  withKeyHelpTools(
+                                child: MobileSessionViewport(
+                                  canvas: withKeyHelpTools(
                                       inputModel.isPhysicalMouse.value
                                           ? getBodyForMobile()
                                           : RawTouchGestureDetectorRegion(
                                               child: getBodyForMobile(),
                                               ffi: gFFI,
                                             )),
-                                  NdLockedBanner(ffi: gFFI, top: 12),
-                                ]),
+                                  lockBanner: NdLockedBanner(ffi: gFFI, top: 12),
+                                ),
                               );
                             }),
                           ),
