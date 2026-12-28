@@ -97,7 +97,7 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   bool _ndLandscape = false;
   bool _showGestureHelp = false;
   String _value = '';
-  Orientation? _currentOrientation;
+  Size? _lastSessionSize;
   final _uniqueKey = UniqueKey();
   Timer? _iosKeyboardWorkaroundTimer;
 
@@ -598,13 +598,18 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                     child: isWebDesktop
                         ? getBodyForDesktopWithListener()
                         : SafeArea(
-                            child:
-                                OrientationBuilder(builder: (ctx, orientation) {
-                              if (_currentOrientation != orientation) {
-                                Timer(const Duration(milliseconds: 200), () {
+                            child: LayoutBuilder(builder: (ctx, constraints) {
+                              // The waiting overlay can leave the body with zero
+                              // height. It must not count as a landscape layout.
+                              final size = constraints.biggest;
+                              if (!size.isEmpty && size != _lastSessionSize) {
+                                _lastSessionSize = size;
+                                WidgetsBinding.instance
+                                    .addPostFrameCallback((_) {
+                                  if (!mounted || size != _lastSessionSize)
+                                    return;
                                   gFFI.dialogManager
                                       .resetMobileActionsOverlay(ffi: gFFI);
-                                  _currentOrientation = orientation;
                                   gFFI.canvasModel.updateViewStyle();
                                 });
                               }
