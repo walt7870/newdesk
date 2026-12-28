@@ -3,6 +3,7 @@
 #
 #   design/publish.sh mac       # dist/NewDesk-<ver>-arm64.dmg / .pkg
 #   design/publish.sh android   # flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+#   design/publish.sh android --preview  # 实际上传、生成差分并校验，保留线上版本
 #
 # 每个文件：先在 /opt/backups/desk-dl-<时间> 备份线上旧文件 → 上传到临时目录 → 服务器上核对 SHA-256 →
 # 写 <文件>.sha256 与 <文件>.build（构建号取自 flutter/pubspec.yaml 的 +N；客户端据此提示升级）→ 原子替换。
@@ -26,6 +27,11 @@ case "${1:-}" in
     [ "$got" = "$BUILD" ] || { echo "dmg 里的构建号是 $got，pubspec 是 $BUILD：先重新编译打包" >&2; exit 1; }
     ;;
   android)
+    if [ "$#" -gt 2 ] || { [ "$#" = 2 ] && [ "$2" != --preview ]; }; then
+      echo "用法：$0 android [--preview]" >&2
+      exit 2
+    fi
+    export JAVA_HOME="${JAVA_HOME:-$(mise where java)}"
     src=flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
     bt="${ANDROID_HOME:-$HOME/Library/Android/sdk}/build-tools/36.0.0"
     badging="$("$bt/aapt" dump badging "$src")"
@@ -41,9 +47,29 @@ case "${1:-}" in
       echo "APK 与 NewDesk 正式签名不一致，无法覆盖安装" >&2
       exit 1
     fi
+    name="NewDesk-$VER-arm64.apk"
+    [ "$VER" = 1.5.5 ] && [ "$BUILD" -lt 1000 ] || exit 1
+    digest=$(shasum -a 256 "$src" | cut -d' ' -f1)
+    stage=$(ssh "$HOST" 'mktemp -d /opt/desk-hub/.android.XXXXXXXX')
+    [[ "$stage" =~ ^/opt/desk-hub/\.android\.[a-zA-Z0-9]{8}$ ]] || exit 1
+    trap 'ssh "$HOST" "rm -rf -- $stage" || echo "请检查临时上传目录 $stage" >&2' EXIT
+    scp -q "$src" "$HOST:$stage/$name"
+    preview=""
+    if [ "${2:-}" = --preview ]; then preview=--preview; fi
+    ssh "$HOST" "nice -n 15 python3 - $stage $BUILD $digest $preview" < design/publish-android.py
+    [ -z "$preview" ] || exit 0
     mkdir -p dist
-    cp "$src" "dist/NewDesk-$VER-arm64.apk"
-    files=("dist/NewDesk-$VER-arm64.apk")
+    cp "$src" "dist/$name"
+    echo "$digest" > "dist/$name.sha256"
+    echo "$BUILD" > "dist/$name.build"
+    if [ -z "${DEPLOY_HOST:-}" ]; then
+      curl -fsS --retry 2 --max-time 15 'https://desk.niuwancheng.cn/api/client-update?platform=android-arm64' |
+        python3 -c 'import json, sys
+info = json.load(sys.stdin)
+if info.get("version") != sys.argv[1] or info.get("build") != int(sys.argv[2]):
+    sys.exit("已上传，线上更新接口与目标版本不一致，请核对后再操作")' "$VER" "$BUILD"
+    fi
+    exit 0
     ;;
   *) echo "用法：$0 mac|android" >&2; exit 2 ;;
 esac

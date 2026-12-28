@@ -54,6 +54,7 @@ class MainActivity : FlutterActivity() {
     }
 
     private val channelTag = "mChannel"
+    private val updater by lazy { AndroidUpdater(this) }
     private val logTag = "mMainActivity"
     private var mainService: MainService? = null
     private sealed class PendingPicker {
@@ -91,6 +92,7 @@ class MainActivity : FlutterActivity() {
             channelTag
         )
         initFlutterChannel(flutterMethodChannel!!)
+        updater.attach(flutterEngine.dartExecutor.binaryMessenger)
         thread {
             try {
                 setCodecInfo()
@@ -129,6 +131,7 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (updater.onResult(requestCode)) return
         if (documentPicker.onResult(requestCode, resultCode, data)) return
         if (requestCode == REQ_IMPORT_FILES) {
             val pending = pendingPicker as? PendingPicker.ImportFiles ?: return
@@ -260,6 +263,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun onDestroy() {
+        updater.detach()
         documentPicker.close()
         Log.e(logTag, "onDestroy")
         // The process can outlive the UI whenever something keeps it alive:

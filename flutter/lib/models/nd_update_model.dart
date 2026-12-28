@@ -4,7 +4,7 @@
 //   比本机构建号（pubspec 的 +N，见 [ndBuildNumber]）大就提示「有新版本」。
 // - 点「更新」：`POST {api}/api/client-update`（Bearer 令牌）拿一次性安装命令 / 下载地址。
 //   Mac：后台运行官网同一套一键安装（校验、覆盖、重启服务、重新打开；签名不变，系统授权保留）。
-//   安卓：用浏览器下载新 APK，下载完由系统安装。
+//   安卓：应用内合成并验证 APK，由系统安装。
 //   没登录或接口不可用时，打开官网下载区。
 
 import 'dart:async';
@@ -12,6 +12,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_hbb/common.dart';
 import 'package:flutter_hbb/models/platform_model.dart';
 import 'package:get/get.dart';
@@ -36,6 +37,8 @@ class NdUpdate {
   static final phase = NdUpdatePhase.idle.obs;
   static final error = ''.obs;
   static Timer? _timer;
+  static const _installer = MethodChannel('newdesk/update');
+  static final status = ''.obs;
 
   static String get platform {
     if (isMacOS) return 'macos-arm64';
@@ -50,6 +53,11 @@ class NdUpdate {
 
   static void start() {
     if (_timer != null || platform.isEmpty) return;
+    if (isAndroid) {
+      _installer.setMethodCallHandler((call) async {
+        if (call.method == 'status') status.value = call.arguments as String;
+      });
+    }
     Timer(const Duration(seconds: 5), checkIfDue);
     _timer = Timer.periodic(_kCheckInterval, (_) => check());
   }
@@ -81,6 +89,9 @@ class NdUpdate {
       if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
       final b = jsonDecode(r.body)['build'];
       if (b is! int || b <= 0) throw const FormatException('Invalid build');
+      if (b != latestBuild.value && phase.value == NdUpdatePhase.idle) {
+        status.value = '';
+      }
       latestBuild.value = b > cur ? b : 0;
       checkPhase.value = NdCheckPhase.checked;
     } catch (e) {
@@ -98,6 +109,7 @@ class NdUpdate {
         phase.value == NdUpdatePhase.running) {
       return;
     }
+    status.value = '正在获取更新…';
     phase.value = NdUpdatePhase.preparing;
     error.value = '';
     try {
@@ -106,6 +118,7 @@ class NdUpdate {
       if (api.isEmpty || token.isEmpty) {
         // 没登录拿不到一次性链接：去官网下载
         await _openDownloadPage();
+        status.value = '';
         phase.value = NdUpdatePhase.idle;
         return;
       }
@@ -114,9 +127,13 @@ class NdUpdate {
             'Content-Type': 'application/json',
             'Authorization': 'Bearer $token',
           },
-          body: jsonEncode({'platform': platform}));
+          body: jsonEncode({
+            'platform': platform,
+            if (isAndroid) 'from_build': currentBuild,
+          }));
       if (r.statusCode == 401) {
         await _openDownloadPage();
+        status.value = '';
         phase.value = NdUpdatePhase.idle;
         return;
       }
@@ -140,6 +157,10 @@ class NdUpdate {
             ],
             mode: ProcessStartMode.detached);
         phase.value = NdUpdatePhase.running;
+      } else if (isAndroid && j['sha256'] != null) {
+        await _installer.invokeMethod<void>('update', r.body);
+        status.value = '已校验安装包，请确认安装';
+        phase.value = NdUpdatePhase.idle;
       } else {
         final url = (j['url'] ?? '').toString();
         final u = Uri.tryParse(url);
@@ -147,10 +168,15 @@ class NdUpdate {
         if (!await launchUrl(u, mode: LaunchMode.externalApplication)) {
           throw '没能打开浏览器下载';
         }
+        status.value = '';
         phase.value = NdUpdatePhase.idle;
       }
     } catch (e) {
-      error.value = e.toString();
+      error.value = switch (e) {
+        PlatformException() => e.message ?? '请稍后重试',
+        _ when isAndroid => '暂时无法更新，请检查网络后重试',
+        _ => e.toString(),
+      };
       phase.value = NdUpdatePhase.failed;
     }
   }

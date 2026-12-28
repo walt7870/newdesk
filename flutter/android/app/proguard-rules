@@ -1,4 +1,5 @@
 # Keep class members from protobuf generated code.
+-keep class com.github.luben.zstd.** { *; }
 -keepclassmembers class * extends com.google.protobuf.GeneratedMessageLite {
   <fields>;
 }

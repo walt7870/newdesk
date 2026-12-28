@@ -1040,8 +1040,8 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
                 value: Obx(() {
                   if (NdUpdate.latestBuild.value > 0) {
                     return Text(switch (NdUpdate.phase.value) {
-                      NdUpdatePhase.preparing => '正在准备下载…',
-                      NdUpdatePhase.failed => '下载失败，点击重试',
+                      NdUpdatePhase.preparing => NdUpdate.status.value,
+                      NdUpdatePhase.failed => NdUpdate.error.value,
                       _ => '立即更新',
                     });
                   }

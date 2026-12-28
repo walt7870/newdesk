@@ -1149,8 +1149,10 @@ class _NdMobileUpdateBanner extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                       failed
-                          ? '没能开始下载：${NdUpdate.error.value}'
-                          : '点「更新」用浏览器下载安装包，下载完点开安装，设置和登录都会保留。',
+                          ? NdUpdate.error.value
+                          : NdUpdate.status.value.isNotEmpty
+                              ? NdUpdate.status.value
+                              : '登录后优先下载增量补丁，安装时需系统确认。',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                           color: failed ? cs.error : cs.onPrimaryContainer)),
                 ],
@@ -1159,7 +1161,7 @@ class _NdMobileUpdateBanner extends StatelessWidget {
             const SizedBox(width: 8),
             FilledButton(
               onPressed: busy ? null : () => NdUpdate.apply(),
-              child: Text(failed ? '重试' : '更新'),
+              child: Text(busy ? '更新中' : failed ? '重试' : '更新'),
             ),
           ]),
         ),
