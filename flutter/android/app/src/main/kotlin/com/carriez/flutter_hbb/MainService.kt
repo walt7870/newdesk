@@ -445,6 +445,8 @@ class MainService : Service() {
         mediaProjectionCallback = null
         _isReady = false
         checkMediaPermission()
+        // The user stopped sharing from Android's system UI.
+        MainActivity.flutterMethodChannel?.invokeMethod("stop_service", null)
     }
 
     @Synchronized
@@ -465,6 +467,7 @@ class MainService : Service() {
                 cancelMediaProjectionRecovery()
                 _isReady = false
                 checkMediaPermission()
+                MainActivity.flutterMethodChannel?.invokeMethod("on_media_projection_canceled", null)
             }
             return
         }
@@ -476,6 +479,7 @@ class MainService : Service() {
                 _isReady = false
                 setMediaProjectionForegroundService(false)
                 checkMediaPermission()
+                MainActivity.flutterMethodChannel?.invokeMethod("on_media_projection_canceled", null)
             }
             return
         }

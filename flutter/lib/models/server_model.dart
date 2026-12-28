@@ -16,7 +16,6 @@ import '../desktop/pages/server_page.dart' as desktop;
 import '../desktop/widgets/tabbar_widget.dart';
 import '../mobile/pages/server_page.dart';
 import '../mobile/widgets/android_file_transfer_setup.dart';
-import '../utils/android_documents.dart';
 import 'model.dart';
 
 const kLoginDialogTag = "LOGIN";
@@ -28,6 +27,10 @@ const kUseBothPasswords = "use-both-passwords";
 class ServerModel with ChangeNotifier {
   bool _isStart = false; // Android MainService status
   bool _mediaOk = false;
+  bool _requestingScreen = false;
+  bool get requestingScreen => _requestingScreen;
+  String? screenError;
+  Timer? _projectionTimeout;
   bool _inputOk = false;
   bool _audioOk = false;
   bool _fileOk = false;
@@ -316,6 +319,9 @@ class ServerModel with ChangeNotifier {
     if (clients.any((c) => !c.disconnected)) {
       await showClientsMayNotBeChangedAlert(parent.target);
     }
+    if (isAndroid && !_fileOk && !await showAndroidFileTransferSetup(gFFI)) {
+      return;
+    }
     _fileOk = !_fileOk;
     bind.mainSetOption(
         key: kOptionEnableFileTransfer,
@@ -342,7 +348,7 @@ class ServerModel with ChangeNotifier {
       if (parent.target != null) {
         /// the result of toggle-on depends on user actions in the settings page.
         /// handle result, see [ServerModel.changeStatue]
-        showInputWarnAlert(parent.target!);
+        AndroidPermissionManager.startAction(kActionAccessibilitySettings);
       }
     }
   }
@@ -377,7 +383,7 @@ class ServerModel with ChangeNotifier {
 
   /// Toggle the screen sharing service.
   toggleService() async {
-    if (_isStart) {
+    if (_isStart && (!isAndroid || _mediaOk)) {
       final res = await parent.target?.dialogManager
           .show<bool>((setState, close, context) {
         submit() => close(true);
@@ -401,49 +407,41 @@ class ServerModel with ChangeNotifier {
         stopService();
       }
     } else {
-      if (isAndroid) {
-        try {
-          await AndroidDocuments.requireLogFolder();
-          await showAndroidFileTransferSetup(gFFI);
-        } catch (_) {
-          debugPrint('Folder setup failed; continuing service startup');
-        }
-      }
-      await checkRequestNotificationPermission();
-      if (bind.mainGetLocalOption(key: kOptionDisableFloatingWindow) != 'Y') {
-        await checkFloatingWindowPermission();
-      }
-      final res = await parent.target?.dialogManager
-          .show<bool>((setState, close, context) {
-        submit() => close(true);
-        return CustomAlertDialog(
-          title: Row(children: [
-            const Icon(Icons.warning_amber_sharp,
-                color: Colors.redAccent, size: 28),
-            const SizedBox(width: 10),
-            Text(translate("Warning")),
-          ]),
-          content: Text(translate("android_service_will_start_tip")),
-          actions: [
-            dialogButton("Cancel", onPressed: close, isOutline: true),
-            dialogButton("OK", onPressed: submit),
-          ],
-          onSubmit: submit,
-          onCancel: close,
-        );
-      });
-      if (res == true) {
-        startService();
-      }
+      await startService();
     }
   }
 
-  /// Start the screen sharing service.
+  void cancelScreenRequest() {
+    _projectionTimeout?.cancel();
+    _requestingScreen = false;
+    screenError = '未获得录屏授权，点击重新申请。';
+    notifyListeners();
+  }
+
+  /// Android reports projection readiness asynchronously, after system consent.
   Future<void> startService() async {
+    if (_requestingScreen || (_isStart && (!isAndroid || _mediaOk))) return;
+    if (isAndroid && !_mediaOk) {
+      screenError = null;
+      _requestingScreen = true;
+      notifyListeners();
+      _projectionTimeout =
+          Timer(const Duration(minutes: 2), cancelScreenRequest);
+      try {
+        final opened = await parent.target?.invokeMethod('init_service');
+        if (opened != true && _requestingScreen) {
+          await parent.target?.invokeMethod('check_service');
+          if (_requestingScreen) cancelScreenRequest();
+        }
+      } catch (_) {
+        if (_requestingScreen) cancelScreenRequest();
+      }
+      return;
+    }
     _isStart = true;
     notifyListeners();
     parent.target?.ffiModel.updateEventListener(parent.target!.sessionId, "");
-    await parent.target?.invokeMethod("init_service");
+    if (!isAndroid) await parent.target?.invokeMethod("init_service");
     // ugly is here, because for desktop, below is useless
     await bind.mainStartService();
     updateClientState();
@@ -454,6 +452,9 @@ class ServerModel with ChangeNotifier {
 
   /// Stop the screen sharing service.
   Future<void> stopService() async {
+    _projectionTimeout?.cancel();
+    _requestingScreen = false;
+    _mediaOk = false;
     _isStart = false;
     closeAll();
     await parent.target?.invokeMethod("stop_service");
@@ -476,8 +477,11 @@ class ServerModel with ChangeNotifier {
     switch (name) {
       case "media":
         _mediaOk = value;
-        if (value && !_isStart) {
-          startService();
+        if (value) {
+          _projectionTimeout?.cancel();
+          screenError = null;
+          _requestingScreen = false;
+          if (!_isStart) startService();
         }
         break;
       case "input":
@@ -585,11 +589,12 @@ class ServerModel with ChangeNotifier {
         closable: false,
         onTap: () {},
         page: desktop.buildConnectionCard(client)));
-    Future.delayed(Duration.zero, () async {
-      if (!hideCm) windowOnTop(null);
-    });
-    // Only do the hidden task when on Desktop.
-    if (client.authorized && isDesktop) {
+    if (!isMacOS) {
+      Future.delayed(Duration.zero, () async {
+        if (!hideCm) windowOnTop(null);
+      });
+    }
+    if (client.authorized && isDesktop && !isMacOS) {
       cmHiddenTimer = Timer(const Duration(seconds: 3), () {
         if (!hideCm) windowManager.minimize();
         cmHiddenTimer = null;
@@ -902,33 +907,6 @@ class Client {
 
 String getLoginDialogTag(int id) {
   return kLoginDialogTag + id.toString();
-}
-
-showInputWarnAlert(FFI ffi) {
-  ffi.dialogManager.show((setState, close, context) {
-    submit() {
-      AndroidPermissionManager.startAction(kActionAccessibilitySettings);
-      close();
-    }
-
-    return CustomAlertDialog(
-      title: Text(translate("How to get Android input permission?")),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text(translate("android_input_permission_tip1")),
-          const SizedBox(height: 10),
-          Text(translate("android_input_permission_tip2")),
-        ],
-      ),
-      actions: [
-        dialogButton("Cancel", onPressed: close, isOutline: true),
-        dialogButton("Open System Setting", onPressed: submit),
-      ],
-      onSubmit: submit,
-      onCancel: close,
-    );
-  });
 }
 
 Future<void> showClientsMayNotBeChangedAlert(FFI? ffi) async {

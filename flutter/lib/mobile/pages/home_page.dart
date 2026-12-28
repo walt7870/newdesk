@@ -6,6 +6,7 @@ import 'package:flutter_hbb/web/settings_page.dart';
 import 'package:get/get.dart';
 import '../../common.dart';
 import '../../common/widgets/chat_page.dart';
+import '../../models/nd_update_model.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import '../widgets/nd_mobile.dart';
@@ -27,6 +28,7 @@ class HomePage extends StatefulWidget {
 }
 
 class HomePageState extends State<HomePage> {
+  AppLifecycleListener? _updateListener;
   var _selectedIndex = 0;
   int get selectedIndex => _selectedIndex;
   final List<PageShape> _pages = [];
@@ -44,7 +46,16 @@ class HomePageState extends State<HomePage> {
   @override
   void initState() {
     super.initState();
+    if (isAndroid) {
+      _updateListener = AppLifecycleListener(onResume: NdUpdate.checkIfDue);
+    }
     initPages();
+  }
+
+  @override
+  void dispose() {
+    _updateListener?.dispose();
+    super.dispose();
   }
 
   void initPages() {
@@ -87,8 +98,17 @@ class HomePageState extends State<HomePage> {
             bottomNavigationBar: NavigationBar(
               key: navigationBarKey,
               destinations: _pages
-                  .map((page) =>
-                      NavigationDestination(icon: page.icon, label: page.title))
+                  .map((page) => NavigationDestination(
+                      icon: page.icon,
+                      label: page is ConnectionPage
+                          ? '设备'
+                          : page is ServerPage
+                              ? '共享'
+                              : page is ChatPage
+                                  ? '消息'
+                                  : page is SettingsPage
+                                      ? '设置'
+                                      : page.title))
                   .toList(),
               selectedIndex: _selectedIndex,
               onDestinationSelected: _onTabSelected,
@@ -167,7 +187,15 @@ class HomePageState extends State<HomePage> {
         ],
       );
     }
-    return Text(bind.mainGetAppNameSync());
+    final page = _pages[_selectedIndex];
+    if (page is ServerPage) return const Text('屏幕共享');
+    if (page is SettingsPage) return const Text('设置');
+    if (page is ChatPage) return const Text('消息');
+    return Row(children: [
+      loadIcon(30),
+      const SizedBox(width: 9),
+      Text(bind.mainGetAppNameSync()),
+    ]);
   }
 }
 

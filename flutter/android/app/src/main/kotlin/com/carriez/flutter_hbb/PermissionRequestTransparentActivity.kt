@@ -38,6 +38,7 @@ class PermissionRequestTransparentActivity: Activity() {
         if (requestCode == REQ_REQUEST_MEDIA_PROJECTION) {
             if (resultCode == RESULT_OK && data != null) {
                 launchService(data)
+                setResult(RESULT_OK)
             } else {
                 val resultReceiver =
                     intent.getParcelableExtra<ResultReceiver>(EXT_MEDIA_PROJECTION_RESULT_RECEIVER)

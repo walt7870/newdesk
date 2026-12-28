@@ -1056,6 +1056,29 @@ pub fn event_to_key_events(
         _ => {}
     }
 
+    // The macOS app switcher reads flags on Tab itself. Raw key positions
+    // alone rely on the host's last mouse/keyboard event for those flags.
+    // Use the existing modifier-aware wire format for both halves of Tab,
+    // including when Command is released before Tab.
+    #[cfg(target_os = "macos")]
+    if peer == OS_LOWER_MACOS && keyboard_mode != KeyboardMode::Legacy {
+        let down = match event.event_type {
+            EventType::KeyPress(Key::Tab) => Some(true),
+            EventType::KeyRelease(Key::Tab) => Some(false),
+            _ => None,
+        };
+        if let Some(down) = down {
+            let (alt, ctrl, shift, command) =
+                client::get_modifiers_state(false, false, false, false);
+            let mut tab = KeyEvent::new();
+            tab.mode = KeyboardMode::Legacy.into();
+            tab.set_control_key(ControlKey::Tab);
+            tab.down = down;
+            client::legacy_modifiers(&mut tab, alt, ctrl, shift, command);
+            return vec![tab];
+        }
+    }
+
     let mut key_event = KeyEvent::new();
     key_event.mode = keyboard_mode.into();
 
@@ -1786,6 +1809,49 @@ impl UnicodePacket {
 #[cfg(test)]
 mod tests {
     use super::UnicodePacket;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn mac_app_switch_preserves_modifiers_and_tab_release() {
+        use super::*;
+        let send = |key, down| {
+            let event = Event {
+                time: std::time::SystemTime::now(),
+                unicode: None,
+                event_type: if down {
+                    EventType::KeyPress(key)
+                } else {
+                    EventType::KeyRelease(key)
+                },
+                platform_code: rdev::macos_keycode_from_key(key).unwrap() as u32,
+                position_code: 0,
+                usb_hid: 0,
+                extra_data: 0,
+            };
+            event_to_key_events("macos".into(), &event, KeyboardMode::Map, Some(0))
+                .pop()
+                .unwrap()
+        };
+
+        send(Key::MetaLeft, true);
+        let tab = send(Key::Tab, true);
+        assert_eq!(tab.control_key(), ControlKey::Tab);
+        assert!(tab.down);
+        assert!(tab.modifiers.contains(&ControlKey::Meta.into()));
+        send(Key::Tab, false);
+        send(Key::ShiftRight, true);
+        let reverse = send(Key::Tab, true);
+        assert!(reverse.modifiers.contains(&ControlKey::Shift.into()));
+        assert!(reverse.modifiers.contains(&ControlKey::Meta.into()));
+        send(Key::MetaLeft, false);
+        send(Key::ShiftRight, false);
+        let release = send(Key::Tab, false);
+        assert_eq!(release.control_key(), ControlKey::Tab);
+        assert!(!release.down);
+        assert!(release.modifiers.is_empty());
+        assert!(send(Key::Tab, true).modifiers.is_empty());
+        send(Key::Tab, false);
+    }
 
     #[test]
     fn unicode_packets_preserve_bmp_and_surrogate_pairs() {

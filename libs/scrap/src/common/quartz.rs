@@ -1,6 +1,6 @@
 use crate::{quartz, Frame, Pixfmt};
+use std::io;
 use std::sync::{Arc, Mutex, TryLockError};
-use std::{io, mem};
 
 pub struct Capturer {
     inner: quartz::Capturer,
@@ -45,44 +45,32 @@ impl Capturer {
 
 impl crate::TraitCapturer for Capturer {
     fn frame<'a>(&'a mut self, _timeout_ms: std::time::Duration) -> io::Result<Frame<'a>> {
-        match self.frame.try_lock() {
-            Ok(mut handle) => {
-                let mut frame = None;
-                mem::swap(&mut frame, &mut handle);
-
-                match frame {
-                    Some(mut frame) => {
-                        crate::would_block_if_equal(&mut self.saved_raw_data, frame.inner())?;
-                        frame.surface_to_bgra(self.height());
-                        Ok(Frame::PixelBuffer(PixelBuffer {
-                            source: PixelSource::Screen(frame),
-                            width: self.width(),
-                            height: self.height(),
-                        }))
-                    }
-
-                    None => Err(io::ErrorKind::WouldBlock.into()),
-                }
-            }
-
-            Err(TryLockError::WouldBlock) => Err(io::ErrorKind::WouldBlock.into()),
-
-            Err(TryLockError::Poisoned(..)) => Err(io::ErrorKind::Other.into()),
-        }
+        // Release the slot before comparing or copying a Retina frame so the
+        // display callback can publish the next surface while we work.
+        let frame = match self.frame.try_lock() {
+            Ok(mut slot) => slot.take().ok_or(io::ErrorKind::WouldBlock)?,
+            Err(TryLockError::WouldBlock) => return Err(io::ErrorKind::WouldBlock.into()),
+            Err(TryLockError::Poisoned(..)) => return Err(io::ErrorKind::Other.into()),
+        };
+        let (width, height) = (self.width(), self.height());
+        let (pixels, stride, height) = frame.bgra_plane(width, height)?;
+        // The duplicate-frame cache already owns a complete BGRA copy. Borrow
+        // it until the next capture instead of allocating another full frame.
+        crate::would_block_if_equal(&mut self.saved_raw_data, pixels)?;
+        Ok(Frame::PixelBuffer(PixelBuffer {
+            data: &self.saved_raw_data,
+            stride,
+            pixfmt: Pixfmt::BGRA,
+            width,
+            height,
+        }))
     }
 }
 
-enum PixelSource<'a> {
-    Screen(quartz::Frame),
-    Bytes {
-        data: &'a [u8],
-        pixfmt: Pixfmt,
-        stride: usize,
-    },
-}
-
 pub struct PixelBuffer<'a> {
-    source: PixelSource<'a>,
+    data: &'a [u8],
+    pixfmt: Pixfmt,
+    stride: usize,
     width: usize,
     height: usize,
 }
@@ -90,13 +78,10 @@ pub struct PixelBuffer<'a> {
 impl<'a> PixelBuffer<'a> {
     /// Wraps tightly packed data (e.g. RGBA from a camera).
     pub fn new(data: &'a [u8], pixfmt: Pixfmt, width: usize, height: usize) -> Self {
-        let stride = width * pixfmt.bytes_per_pixel();
         PixelBuffer {
-            source: PixelSource::Bytes {
-                data,
-                pixfmt,
-                stride,
-            },
+            data,
+            pixfmt,
+            stride: width * pixfmt.bytes_per_pixel(),
             width,
             height,
         }
@@ -105,10 +90,7 @@ impl<'a> PixelBuffer<'a> {
 
 impl<'a> crate::TraitPixelBuffer for PixelBuffer<'a> {
     fn data(&self) -> &[u8] {
-        match &self.source {
-            PixelSource::Screen(frame) => &**frame,
-            PixelSource::Bytes { data, .. } => data,
-        }
+        self.data
     }
 
     fn width(&self) -> usize {
@@ -120,17 +102,11 @@ impl<'a> crate::TraitPixelBuffer for PixelBuffer<'a> {
     }
 
     fn stride(&self) -> Vec<usize> {
-        match &self.source {
-            PixelSource::Screen(frame) => vec![frame.stride()],
-            PixelSource::Bytes { stride, .. } => vec![*stride],
-        }
+        vec![self.stride]
     }
 
     fn pixfmt(&self) -> Pixfmt {
-        match &self.source {
-            PixelSource::Screen(_) => Pixfmt::BGRA,
-            PixelSource::Bytes { pixfmt, .. } => *pixfmt,
-        }
+        self.pixfmt
     }
 }
 

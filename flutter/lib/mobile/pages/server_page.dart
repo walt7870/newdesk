@@ -188,6 +188,7 @@ class _ServerPageState extends State<ServerPage> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    checkService();
     _updateTimer = periodic_immediate(const Duration(seconds: 3), () async {
       await gFFI.serverModel.fetchID();
     });
@@ -215,7 +216,6 @@ class _ServerPageState extends State<ServerPage> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    checkService();
     return ChangeNotifierProvider.value(
         value: gFFI.serverModel,
         child: Consumer<ServerModel>(
@@ -226,7 +226,7 @@ class _ServerPageState extends State<ServerPage> with WidgetsBindingObserver {
                       mainAxisAlignment: MainAxisAlignment.start,
                       children: [
                         buildPresetPasswordWarningMobile(),
-                        gFFI.serverModel.isStart
+                        serverModel.isStart && serverModel.mediaOk
                             ? ServerInfo()
                             : ServiceNotRunningNotification(),
                         const ConnectionManager(),
@@ -263,34 +263,52 @@ class ServiceNotRunningNotification extends StatelessWidget {
     final serverModel = Provider.of<ServerModel>(context);
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final pending = serverModel.requestingScreen;
     return PaddingCard(
-        child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _StatusLine(
-          icon: Icons.screen_share_outlined,
-          color: cs.onSurfaceVariant,
-          title: '共享未开启',
-          text: '开启后，其他设备可以用本机的 ID 和密码连接并查看、控制这台手机。',
-        ),
-        const SizedBox(height: 16),
-        SizedBox(
-          width: double.infinity,
-          child: FilledButton.icon(
-              icon: const Icon(Icons.play_arrow_rounded),
-              onPressed: () => _startShareService(context, serverModel),
-              label: const Text('开启共享')),
-        ),
-        const SizedBox(height: 8),
-        Text('开启时系统会请求屏幕录制授权；需要被远程操作时，再开启下方的「无障碍输入」。',
-            style: theme.textTheme.bodySmall
-                ?.copyWith(color: cs.onSurfaceVariant)),
-      ],
-    ));
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const NdDeviceArt(sharing: true),
+          const SizedBox(height: 14),
+          Text('共享这台手机',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge
+                  ?.copyWith(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Text(
+              serverModel.inputOk
+                  ? '对方连接后可以查看并操作手机，请只与信任的人共享。'
+                  : '连接后对方只能查看屏幕。需要对方操作时，可单独开启远程操作。',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodyMedium
+                  ?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
+          if (serverModel.screenError != null) ...[
+            const SizedBox(height: 10),
+            Text(serverModel.screenError!,
+                style: TextStyle(color: cs.error), textAlign: TextAlign.center),
+          ],
+          const SizedBox(height: 20),
+          FilledButton.icon(
+            onPressed:
+                pending ? null : () => _startShareService(context, serverModel),
+            icon: Icon(
+                pending
+                    ? Icons.hourglass_top_rounded
+                    : Icons.screen_share_outlined,
+                size: 20),
+            label: Text(pending ? '等待系统授权' : '开启屏幕共享'),
+          ),
+          const SizedBox(height: 10),
+          Text('需要 Android 确认录屏授权',
+              textAlign: TextAlign.center,
+              style: theme.textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant)),
+        ],
+      ),
+    );
   }
 }
 
-/// Icon + title + description, the state is written out, not only colored.
 class _StatusLine extends StatelessWidget {
   final IconData icon;
   final Color color;
@@ -371,155 +389,41 @@ class ScamWarningDialogState extends State<ScamWarningDialog> {
   Widget build(BuildContext context) {
     final isButtonLocked = _countdown > 0;
 
-    return AlertDialog(
-      content: ClipRRect(
-        borderRadius: BorderRadius.circular(20.0),
-        child: SingleChildScrollView(
-          child: Container(
-            decoration: BoxDecoration(
-              gradient: LinearGradient(
-                begin: Alignment.topRight,
-                end: Alignment.bottomLeft,
-                colors: [
-                  Color(0xffe242bc),
-                  Color(0xfff4727c),
-                ],
-              ),
-            ),
-            padding: EdgeInsets.all(25.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      Icons.warning_amber_sharp,
-                      color: Colors.white,
-                    ),
-                    SizedBox(width: 10),
-                    Text(
-                      translate("Warning"),
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 20.0,
-                      ),
-                    ),
-                  ],
-                ),
-                SizedBox(height: 20),
-                Center(
-                  child: Image.asset(
-                    'assets/scam.png',
-                    width: 180,
-                  ),
-                ),
-                SizedBox(height: 18),
-                Text(
-                  translate("scam_title"),
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 22.0,
-                  ),
-                ),
-                SizedBox(height: 18),
-                Text(
-                  "${translate("scam_text1")}\n\n${translate("scam_text2")}\n",
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16.0,
-                  ),
-                ),
-                Row(
-                  children: <Widget>[
-                    Checkbox(
-                      value: show_warning,
-                      onChanged: (value) {
-                        setState(() {
-                          show_warning = value!;
-                        });
-                      },
-                    ),
-                    Text(
-                      translate("Don't show again"),
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15.0,
-                      ),
-                    ),
-                  ],
-                ),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.end,
-                  children: [
-                    Container(
-                      constraints: BoxConstraints(maxWidth: 150),
-                      child: ElevatedButton(
-                        onPressed: isButtonLocked
-                            ? null
-                            : () {
-                                Navigator.of(context).pop();
-                                _serverModel.toggleService();
-                                if (show_warning) {
-                                  bind.mainSetLocalOption(
-                                      key: "show-scam-warning", value: "N");
-                                }
-                              },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
-                          foregroundColor: Colors.white,
-                          disabledForegroundColor: Colors.white70,
-                        ),
-                        child: Text(
-                          isButtonLocked
-                              ? "${translate("I Agree")} (${_countdown}s)"
-                              : translate("I Agree"),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.0,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                    SizedBox(width: 15),
-                    Container(
-                      constraints: BoxConstraints(maxWidth: 150),
-                      child: ElevatedButton(
-                        onPressed: () {
-                          Navigator.of(context).pop();
-                        },
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: Colors.blueAccent,
-                          foregroundColor: Colors.white,
-                          disabledForegroundColor: Colors.white70,
-                        ),
-                        child: Text(
-                          translate("Decline"),
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 13.0,
-                          ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ],
-            ),
-          ),
+    return NdMobileTheme(
+        child: AlertDialog(
+      icon:
+          const Icon(Icons.shield_outlined, color: Color(0xffc57714), size: 34),
+      title: const Text('确认共享对象'),
+      scrollable: true,
+      content: Column(mainAxisSize: MainAxisSize.min, children: [
+        const Text(
+            '共享时，对方可能看到验证码、聊天和支付信息。请只与信任的人连接。\n\n如果陌生人通过电话要求你开启共享，请立即挂断，防止被骗。'),
+        CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: const Text('不再显示此提醒'),
+          value: show_warning,
+          onChanged: (value) => setState(() => show_warning = value!),
         ),
-      ),
-      contentPadding: EdgeInsets.all(0.0),
-    );
+      ]),
+      actions: [
+        TextButton(
+            onPressed: () => Navigator.pop(context), child: const Text('取消')),
+        FilledButton(
+          onPressed: isButtonLocked
+              ? null
+              : () {
+                  Navigator.pop(context);
+                  if (show_warning) {
+                    bind.mainSetLocalOption(
+                        key: 'show-scam-warning', value: 'N');
+                  }
+                  _serverModel.toggleService();
+                },
+          child: Text(isButtonLocked ? '继续（$_countdown）' : '继续'),
+        ),
+      ],
+    ));
   }
 }
 
@@ -566,7 +470,7 @@ class ServerInfo extends StatelessWidget {
         return _StatusLine(
           icon: Icons.check_circle_rounded,
           color: ndOnlineColor(true),
-          title: '共享中，可以被连接',
+          title: serverModel.inputOk ? '共享中 · 可远程操作' : '共享中 · 仅查看',
           text: '把下面的 ID 和密码告诉对方，或在同一账号的电脑上直接连接。',
         );
       }
@@ -734,8 +638,6 @@ class _PermissionCheckerState extends State<PermissionChecker> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final hasAudioPermission = androidVersion >= 30;
-    final hideStopService = isAndroid &&
-        bind.mainGetBuildinOption(key: kOptionHideStopService) == 'Y';
     final allowPermChangeInAcceptWindow = option2bool(
         kOptionEnablePermChangeInAcceptWindow,
         bind.mainGetBuildinOption(
@@ -744,115 +646,113 @@ class _PermissionCheckerState extends State<PermissionChecker> {
     final permissionChangeLocked = isAndroid &&
         serverModel.clients.any((c) => !c.disconnected) &&
         !allowPermChangeInAcceptWindow;
-    final screenAction = !serverModel.mediaOk &&
-            gFFI.userModel.userName.value.isEmpty &&
-            bind.mainGetLocalOption(key: "show-scam-warning") != "N"
-        ? () => showScamWarning(context, serverModel)
-        : serverModel.toggleService;
-    return PaddingCard(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          NdSectionHeader('系统授权',
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4)),
-          if (!hideStopService || !serverModel.mediaOk)
-            SystemPermissionRow(
-              icon: Icons.screenshot_monitor_outlined,
-              title: translate("Screen Capture"),
-              purpose: '让对方看到这台手机的屏幕',
-              isOk: serverModel.mediaOk,
-              // Turning it off stops the service; same action as before.
-              // Stopping is the "停止共享" button in the status card.
-              onPressed: screenAction,
-            ),
-          SystemPermissionRow(
-            icon: Icons.touch_app_outlined,
-            title: '无障碍输入（${translate("Input Control")}）',
-            purpose: '让对方点击、滑动和输入（系统设置里的 NewDesk Input）',
-            isOk: serverModel.inputOk,
-            onPressed: serverModel.toggleInput,
-            okActionLabel: '关闭',
-          ),
-          if (_floatingOk != null)
-            SystemPermissionRow(
-              icon: Icons.picture_in_picture_alt_outlined,
-              title: '悬浮窗',
-              purpose: '显示悬浮球，帮助保持后台服务不被系统关闭',
-              isOk: _floatingOk!,
-              onPressed: _floatingOk!
-                  ? null
-                  : () async {
-                      await serverModel.checkFloatingWindowPermission();
-                      refreshSystemPermissions();
-                    },
-            ),
-          if (_notifyOk != null)
-            SystemPermissionRow(
-              icon: Icons.notifications_outlined,
-              title: '通知',
-              purpose: '在通知栏显示共享状态和连接请求',
-              isOk: _notifyOk!,
-              onPressed: _notifyOk!
-                  ? null
-                  : () async {
-                      await serverModel.checkRequestNotificationPermission();
-                      refreshSystemPermissions();
-                    },
-            ),
-          const Divider(indent: 16, endIndent: 16, height: 24),
-          NdSectionHeader('共享内容',
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4)),
-          if (permissionChangeLocked)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
-              child: Row(children: [
-                Icon(Icons.lock_outline_rounded,
-                    size: 16, color: cs.onSurfaceVariant),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text('有连接正在进行，断开后才能修改下面的选项。',
-                      style: theme.textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant)),
-                ),
-              ]),
-            ),
-          PermissionRow(
-            translate("Transfer file"),
-            serverModel.fileOk,
-            serverModel.toggleFile,
-            enabled: !permissionChangeLocked,
-            icon: Icons.drive_folder_upload_outlined,
-          ),
-          if (isAndroid &&
-              !bind.isDisableSettings() &&
-              !bind.isOutgoingOnly() &&
-              bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) != 'Y')
-            ListTile(
-              contentPadding: const EdgeInsetsDirectional.only(
-                  start: 56 + _folderOptionIndent, end: 16),
-              title: Text(translate('Change Path')),
-              subtitle: const Text('收到的文件存放位置'),
-              trailing: const Icon(Icons.chevron_right),
+    return Column(children: [
+      PaddingCard(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: SwitchListTile(
+          secondary: const Icon(Icons.touch_app_outlined),
+          title: const Text('允许远程操作'),
+          subtitle: Text(serverModel.inputOk
+              ? '对方可点击、滑动和输入'
+              : '在系统无障碍设置中开启 NewDesk Input'),
+          value: serverModel.inputOk,
+          onChanged:
+              permissionChangeLocked ? null : (_) => serverModel.toggleInput(),
+        ),
+      ),
+      PaddingCard(
+        padding: EdgeInsets.zero,
+        child: ExpansionTile(
+          leading: const Icon(Icons.tune_rounded),
+          title: const Text('更多设置'),
+          subtitle: const Text('通知、悬浮窗、文件和声音'),
+          shape: const Border(),
+          children: [
+            if (_floatingOk != null)
+              SystemPermissionRow(
+                icon: Icons.picture_in_picture_alt_outlined,
+                title: '悬浮窗',
+                purpose: '显示悬浮球，帮助保持后台服务不被系统关闭',
+                isOk: _floatingOk!,
+                onPressed: _floatingOk!
+                    ? null
+                    : () async {
+                        await serverModel.checkFloatingWindowPermission();
+                        refreshSystemPermissions();
+                      },
+              ),
+            if (_notifyOk != null)
+              SystemPermissionRow(
+                icon: Icons.notifications_outlined,
+                title: '通知',
+                purpose: '在通知栏显示共享状态和连接请求',
+                isOk: _notifyOk!,
+                onPressed: _notifyOk!
+                    ? null
+                    : () async {
+                        await serverModel.checkRequestNotificationPermission();
+                        refreshSystemPermissions();
+                      },
+              ),
+            const Divider(indent: 16, endIndent: 16, height: 24),
+            NdSectionHeader('共享内容',
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4)),
+            if (permissionChangeLocked)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
+                child: Row(children: [
+                  Icon(Icons.lock_outline_rounded,
+                      size: 16, color: cs.onSurfaceVariant),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text('有连接正在进行，断开后才能修改下面的选项。',
+                        style: theme.textTheme.bodySmall
+                            ?.copyWith(color: cs.onSurfaceVariant)),
+                  ),
+                ]),
+              ),
+            PermissionRow(
+              translate("Transfer file"),
+              serverModel.fileOk,
+              serverModel.toggleFile,
               enabled: !permissionChangeLocked,
-              onTap: _selectFolder,
+              icon: Icons.drive_folder_upload_outlined,
             ),
-          hasAudioPermission
-              ? PermissionRow(translate("Audio Capture"), serverModel.audioOk,
-                  serverModel.toggleAudio,
-                  enabled: !permissionChangeLocked,
-                  icon: Icons.volume_up_outlined)
-              : ListTile(
-                  leading: const Icon(Icons.info_outline),
-                  title: Text(translate("Audio Capture")),
-                  subtitle: Text(translate("android_version_audio_tip")),
-                ),
-          PermissionRow(
-            translate("Enable clipboard"),
-            serverModel.clipboardOk,
-            serverModel.toggleClipboard,
-            enabled: !permissionChangeLocked,
-            icon: Icons.content_paste_outlined,
-          ),
-        ]));
+            if (isAndroid &&
+                !bind.isDisableSettings() &&
+                !bind.isOutgoingOnly() &&
+                bind.mainGetBuildinOption(key: kOptionHideSecuritySetting) !=
+                    'Y')
+              ListTile(
+                contentPadding: const EdgeInsetsDirectional.only(
+                    start: 56 + _folderOptionIndent, end: 16),
+                title: Text(translate('Change Path')),
+                subtitle: const Text('收到的文件存放位置'),
+                trailing: const Icon(Icons.chevron_right),
+                enabled: !permissionChangeLocked,
+                onTap: _selectFolder,
+              ),
+            hasAudioPermission
+                ? PermissionRow(translate("Audio Capture"), serverModel.audioOk,
+                    serverModel.toggleAudio,
+                    enabled: !permissionChangeLocked,
+                    icon: Icons.volume_up_outlined)
+                : ListTile(
+                    leading: const Icon(Icons.info_outline),
+                    title: Text(translate("Audio Capture")),
+                    subtitle: Text(translate("android_version_audio_tip")),
+                  ),
+            PermissionRow(
+              translate("Enable clipboard"),
+              serverModel.clipboardOk,
+              serverModel.toggleClipboard,
+              enabled: !permissionChangeLocked,
+              icon: Icons.content_paste_outlined,
+            ),
+          ],
+        ),
+      ),
+    ]);
   }
 }
 
@@ -892,8 +792,8 @@ class SystemPermissionRow extends StatelessWidget {
     ]);
     Widget? trailing;
     if (!isOk) {
-      trailing = FilledButton.tonal(
-          onPressed: onPressed, child: const Text('去开启'));
+      trailing =
+          FilledButton.tonal(onPressed: onPressed, child: const Text('去开启'));
     } else if (okActionLabel != null && onPressed != null) {
       trailing = TextButton(onPressed: onPressed, child: Text(okActionLabel!));
     }
@@ -1106,8 +1006,10 @@ class PaddingCard extends StatelessWidget {
                   titleIcon?.marginOnly(right: 10) ?? const SizedBox.shrink(),
                   Expanded(
                     child: Text(title!,
-                        style: Theme.of(context).textTheme.titleMedium?.merge(
-                            TextStyle(fontWeight: FontWeight.w600))),
+                        style: Theme.of(context)
+                            .textTheme
+                            .titleMedium
+                            ?.merge(TextStyle(fontWeight: FontWeight.w600))),
                   )
                 ],
               )));
@@ -1115,6 +1017,7 @@ class PaddingCard extends StatelessWidget {
     return SizedBox(
         width: double.maxFinite,
         child: Card.filled(
+          color: Theme.of(context).colorScheme.surface,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
@@ -1202,7 +1105,9 @@ void androidChannelInit() {
           }
         case "on_media_projection_canceled":
           {
-            gFFI.serverModel.stopService();
+            final model = gFFI.serverModel;
+            if (model.isStart) model.stopService();
+            model.cancelScreenRequest();
             break;
           }
         case "msgbox":

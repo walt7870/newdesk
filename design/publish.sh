@@ -27,6 +27,20 @@ case "${1:-}" in
     ;;
   android)
     src=flutter/build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+    bt="${ANDROID_HOME:-$HOME/Library/Android/sdk}/build-tools/36.0.0"
+    badging="$("$bt/aapt" dump badging "$src")"
+    # Flutter 按 ABI 分包时为 arm64-v8a 增加 2000。
+    expected="package: name='cn.niuwancheng.newdesk' versionCode='$((2000 + BUILD))' versionName='$VER'"
+    if [[ "$badging" != "$expected"* || "$badging" != *"native-code: 'arm64-v8a'"* ]]; then
+      echo "APK 包名、ABI 或版本与目标不一致，请重新构建 $VER ($BUILD)" >&2
+      exit 1
+    fi
+    certs="$("$bt/apksigner" verify --print-certs "$src")"
+    expected_cert=5c06377e1da88d15c5462d531f20a08ed36f05b8e1d824b19501f3c77bd8ccb6
+    if [[ "$(awk '/certificate SHA-256 digest:/ {print $NF}' <<< "$certs")" != "$expected_cert" ]]; then
+      echo "APK 与 NewDesk 正式签名不一致，无法覆盖安装" >&2
+      exit 1
+    fi
     mkdir -p dist
     cp "$src" "dist/NewDesk-$VER-arm64.apk"
     files=("dist/NewDesk-$VER-arm64.apk")

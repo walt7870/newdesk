@@ -249,6 +249,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
   }
 
   Future<void> _refresh() async {
+    if (isAndroid) unawaited(NdUpdate.check());
     switch (_list) {
       case _NdList.devices:
         if (!gFFI.userModel.isLogin) return;
@@ -439,37 +440,51 @@ class _ConnectionPageState extends State<ConnectionPage> {
   }
 
   Widget _buildListSwitcher() {
+    final cs = Theme.of(context).colorScheme;
+    Widget tab(_NdList list, String title) {
+      final selected = _list == list;
+      return Semantics(
+          selected: selected,
+          button: true,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(10),
+            onTap: () {
+              setState(() => _list = list);
+              if (list == _NdList.favorites) {
+                bind.mainLoadFavPeers();
+                _reloadFavIds();
+              } else if (list == _NdList.recent) {
+                bind.mainLoadRecentPeers();
+              }
+            },
+            child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
+                child: Column(children: [
+                  Text(title,
+                      style: TextStyle(
+                          fontSize: 16,
+                          fontWeight:
+                              selected ? FontWeight.w700 : FontWeight.w500,
+                          color:
+                              selected ? cs.onSurface : cs.onSurfaceVariant)),
+                  const SizedBox(height: 8),
+                  Container(
+                      width: 20,
+                      height: 3,
+                      decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(2),
+                          color: selected ? cs.primary : Colors.transparent)),
+                ])),
+          ));
+    }
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: SegmentedButton<_NdList>(
-        showSelectedIcon: false,
-        segments: [
-          if (_showDevices)
-            const ButtonSegment(
-                value: _NdList.devices,
-                label: Text('我的设备'),
-                icon: Icon(Icons.devices_outlined)),
-          const ButtonSegment(
-              value: _NdList.recent,
-              label: Text('最近'),
-              icon: Icon(Icons.history_rounded)),
-          const ButtonSegment(
-              value: _NdList.favorites,
-              label: Text('收藏'),
-              icon: Icon(Icons.star_outline_rounded)),
-        ],
-        selected: {_list},
-        onSelectionChanged: (s) {
-          setState(() => _list = s.first);
-          if (_list == _NdList.favorites) {
-            bind.mainLoadFavPeers();
-            _reloadFavIds();
-          } else if (_list == _NdList.recent) {
-            bind.mainLoadRecentPeers();
-          }
-        },
-      ),
-    );
+        padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
+        child: Wrap(children: [
+          if (_showDevices) tab(_NdList.devices, '我的设备'),
+          tab(_NdList.recent, '最近连接'),
+          tab(_NdList.favorites, '收藏'),
+        ]));
   }
 
   List<Widget> _buildListSlivers(List<Peer> peers) {
@@ -616,26 +631,32 @@ class _ConnectionPageState extends State<ConnectionPage> {
           ),
       ],
     );
-    return ListTile(
-      contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
-      leading: avatar,
-      title: Text(ndMobilePeerName(peer),
-          maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: Text(_peerSubtitle(peer),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: theme.textTheme.bodyMedium?.copyWith(
-              color: online && !isSelf
-                  ? ndOnlineColor(true)
-                  : cs.onSurfaceVariant)),
-      trailing: IconButton(
-        tooltip: '更多操作',
-        icon: const Icon(Icons.more_vert_rounded),
-        onPressed: () => _showPeerActions(peer),
-      ),
-      onTap: isSelf ? () => _showPeerActions(peer) : () => _connectPeer(peer),
-      onLongPress: () => _showPeerActions(peer),
-    );
+    return Card.filled(
+        color: cs.surface,
+        margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+        clipBehavior: Clip.antiAlias,
+        child: ListTile(
+          minVerticalPadding: 16,
+          contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
+          leading: avatar,
+          title: Text(ndMobilePeerName(peer),
+              maxLines: 1, overflow: TextOverflow.ellipsis),
+          subtitle: Text(_peerSubtitle(peer),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                  color: online && !isSelf
+                      ? ndOnlineColor(true)
+                      : cs.onSurfaceVariant)),
+          trailing: IconButton(
+            tooltip: '更多操作',
+            icon: const Icon(Icons.more_vert_rounded),
+            onPressed: () => _showPeerActions(peer),
+          ),
+          onTap:
+              isSelf ? () => _showPeerActions(peer) : () => _connectPeer(peer),
+          onLongPress: () => _showPeerActions(peer),
+        ));
   }
 
   /// Sign-in prompt, or the inline progress of a running sign-in.
@@ -661,45 +682,47 @@ class _ConnectionPageState extends State<ConnectionPage> {
       title = '没有登录成功';
       text = _login.error;
     } else {
-      title = '登录后查看你的设备';
-      text = '用统一账号登录后，同一账号下的电脑会显示在这里，点一下就能连接。';
+      title = '连接我的设备';
+      text = '登录后，轻点同一账号下的电脑即可连接。';
     }
     return Card.filled(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      color: cs.surface,
+      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+        padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
         child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Icon(
-                failed
-                    ? Icons.error_outline_rounded
-                    : Icons.account_circle_outlined,
-                size: 32,
-                color: failed ? cs.error : cs.primary),
-            const SizedBox(height: 12),
+            if (failed)
+              Icon(Icons.error_outline_rounded, size: 44, color: cs.error)
+            else
+              const NdDeviceArt(),
+            const SizedBox(height: 16),
             Text(title,
-                style: theme.textTheme.titleMedium
-                    ?.copyWith(color: failed ? cs.error : null)),
-            const SizedBox(height: 6),
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    color: failed ? cs.error : cs.onSurface)),
+            const SizedBox(height: 8),
             Text(text,
+                textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium
-                    ?.copyWith(color: cs.onSurfaceVariant)),
+                    ?.copyWith(color: cs.onSurfaceVariant, height: 1.5)),
             if (busy) ...[
               const SizedBox(height: 16),
               const LinearProgressIndicator(),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 24),
+            if (!busy)
+              FilledButton(
+                  onPressed: _login.start,
+                  child: Text(failed ? '重新登录' : '登录 NewDesk')),
             Wrap(
+              alignment: WrapAlignment.center,
               spacing: 8,
               runSpacing: 8,
               children: [
-                if (!busy)
-                  FilledButton.icon(
-                    onPressed: _login.start,
-                    icon: const Icon(Icons.login_rounded),
-                    label: Text(failed ? '重新登录' : '统一登录'),
-                  ),
                 if (phase == NewDeskLoginPhase.waiting &&
                     _login.url.isNotEmpty) ...[
                   FilledButton.tonal(
@@ -729,15 +752,20 @@ class _ConnectionPageState extends State<ConnectionPage> {
           : const EdgeInsets.symmetric(vertical: 8, horizontal: 2),
       // Material 自带底色：上方插入提示横幅后 Ink 的底色不会跟着重画。
       child: Material(
-        color: m3 ? cs.surfaceContainerHigh : theme.cardColor,
-        borderRadius: BorderRadius.all(Radius.circular(m3 ? 32 : 13)),
+        color: m3 ? cs.surface : theme.cardColor,
+        borderRadius: BorderRadius.all(Radius.circular(m3 ? 16 : 13)),
         child: SizedBox(
-          height: m3 ? 64 : 68,
+          height: m3 ? 62 : 68,
           child: Row(
             children: <Widget>[
+              if (m3)
+                Padding(
+                    padding: const EdgeInsets.only(left: 18),
+                    child: Icon(Icons.desktop_windows_outlined,
+                        color: cs.onSurfaceVariant, size: 21)),
               Expanded(
                 child: Container(
-                  padding: EdgeInsets.only(left: m3 ? 24 : 16, right: 8),
+                  padding: EdgeInsets.only(left: m3 ? 12 : 16, right: 8),
                   child: RawAutocomplete<Peer>(
                     optionsBuilder: (TextEditingValue textEditingValue) {
                       if (textEditingValue.text == '') {
@@ -817,7 +845,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                 color: MyTheme.idColor,
                               ),
                         decoration: InputDecoration(
-                          hintText: m3 ? '输入对方的设备 ID 直接连接' : null,
+                          hintText: m3 ? '输入设备 ID' : null,
                           labelText: m3 ? null : translate('Remote ID'),
                           hintStyle: m3
                               ? theme.textTheme.bodyLarge

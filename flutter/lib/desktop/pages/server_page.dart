@@ -64,6 +64,11 @@ class _DesktopServerPageState extends State<DesktopServerPage>
 
   @override
   void onWindowClose() {
+    if (isMacOS && !gFFI.serverModel.hideCm &&
+        gFFI.serverModel.clients.any((client) => !client.disconnected)) {
+      windowManager.hide();
+      return;
+    }
     // Other platforms keep the old behaviour exactly: the ambiguity this guards against is a
     // Linux session logout, which closes every window in the session.
     final byOperator = _cmClosedByOperator || !isLinux;
@@ -952,7 +957,7 @@ class _CmControlPanel extends StatelessWidget {
                       color: MyTheme.accent,
                       onClick: () {
                         handleAccept(context);
-                        windowManager.minimize();
+                        if (!isMacOS) windowManager.minimize();
                       },
                       text: 'Accept',
                       textColor: Colors.white,

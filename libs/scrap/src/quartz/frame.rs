@@ -1,4 +1,4 @@
-use std::{ops, ptr, slice};
+use std::{io, ops, ptr, slice};
 
 use super::ffi::*;
 
@@ -38,16 +38,50 @@ impl Frame {
         self.bgra_stride
     }
 
-    pub fn surface_to_bgra<'a>(&'a mut self, h: usize) {
-        unsafe {
-            let plane0 = IOSurfaceGetBaseAddressOfPlane(self.surface, 0);
-            self.bgra_stride = IOSurfaceGetBytesPerRowOfPlane(self.surface, 0);
-            self.bgra.resize(self.bgra_stride * h, 0);
-            std::ptr::copy_nonoverlapping(
-                plane0 as _,
-                self.bgra.as_mut_ptr(),
-                self.bgra_stride * h,
+    pub(crate) fn bgra_plane(
+        &self,
+        width: usize,
+        height: usize,
+    ) -> io::Result<(&[u8], usize, usize)> {
+        // The IOSurface stays locked until this frame is dropped. The plane
+        // address can differ from IOSurfaceGetBaseAddress, so build the slice
+        // from the plane itself instead of assuming it is inside `inner`.
+        let (plane, stride, surface_height) = unsafe {
+            (
+                IOSurfaceGetBaseAddressOfPlane(self.surface, 0),
+                IOSurfaceGetBytesPerRowOfPlane(self.surface, 0),
+                IOSurfaceGetHeightOfPlane(self.surface, 0),
+            )
+        };
+        if plane.is_null() || stride == 0 || surface_height == 0 {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IOSurface BGRA plane is unavailable",
+            ));
+        }
+        if stride < width.saturating_mul(4) {
+            return Err(io::Error::new(
+                io::ErrorKind::InvalidData,
+                "IOSurface BGRA stride is smaller than the display width",
+            ));
+        }
+        let rows = height.min(surface_height);
+        if rows != height {
+            hbb_common::log::warn!(
+                "Quartz frame height differs from IOSurface height: requested={}, surface={}",
+                height,
+                surface_height,
             );
+        }
+        let length = stride.checked_mul(rows).ok_or(io::ErrorKind::InvalidData)?;
+        let pixels = unsafe { slice::from_raw_parts(plane as *const u8, length) };
+        Ok((pixels, stride, rows))
+    }
+
+    pub fn surface_to_bgra(&mut self, h: usize) {
+        if let Ok((pixels, stride, _)) = self.bgra_plane(0, h) {
+            self.bgra = pixels.to_vec();
+            self.bgra_stride = stride;
         }
     }
 }

@@ -1114,6 +1114,21 @@ fn get_encoder_config(
     // https://www.wowza.com/community/t/the-correct-keyframe-interval-in-obs-studio/95162
     let keyframe_interval = if record { Some(240) } else { None };
     let negotiated_codec = Encoder::negotiated_codec();
+    #[cfg(target_os = "macos")]
+    if matches!(negotiated_codec, CodecFormat::H264 | CodecFormat::H265) {
+        // VideoToolbox may emit a packet and then fail on the next frame for a
+        // Retina Quartz capture. A static desktop can stay black because the
+        // capturer has no newer frame to trigger encoder recovery, so use the
+        // software VP9 path on macOS for a stable stream.
+        log::info!("use VP9 software encoder on macOS instead of VideoToolbox");
+        return EncoderCfg::VPX(VpxEncoderConfig {
+            width: c.width as _,
+            height: c.height as _,
+            quality,
+            codec: VpxVideoCodecId::VP9,
+            keyframe_interval,
+        });
+    }
     match negotiated_codec {
         CodecFormat::H264 | CodecFormat::H265 => {
             #[cfg(feature = "vram")]
@@ -1327,8 +1342,17 @@ fn handle_one_frame(
                 3
             };
             let repeat = !encoder.latency_free();
+            // VideoToolbox can fail on the first frame while the desktop is static.
+            // Waiting for another captured frame leaves the remote view black because
+            // Quartz only publishes frames after a display change. Switch immediately
+            // so the next service iteration can fall back to VP9.
+            let switch_on_first_macos_hardware_failure =
+                cfg!(target_os = "macos") && first && encoder.is_hardware();
             // repeat encoders can reach max_fail_times on the first frame
-            if (first && !repeat) || *encode_fail_counter >= max_fail_times {
+            if switch_on_first_macos_hardware_failure
+                || (first && !repeat)
+                || *encode_fail_counter >= max_fail_times
+            {
                 *encode_fail_counter = 0;
                 if encoder.is_hardware() {
                     encoder.disable();

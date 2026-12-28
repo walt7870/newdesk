@@ -19,6 +19,7 @@ import 'package:flutter_hbb/desktop/screen/desktop_terminal_screen.dart';
 import 'package:flutter_hbb/desktop/widgets/refresh_wrapper.dart';
 import 'package:flutter_hbb/models/state_model.dart';
 import 'package:flutter_hbb/utils/multi_window_manager.dart';
+import 'package:flutter_hbb/utils/platform_channel.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:get/get.dart';
 import 'package:provider/provider.dart';
@@ -294,7 +295,9 @@ void runConnectionManagerScreen() async {
   );
   final hide = await bind.cmGetConfig(name: "hide_cm") == 'true';
   gFFI.serverModel.hideCm = hide;
-  if (hide) {
+  if (isMacOS && !hide) {
+    await _setupMacConnectionManager();
+  } else if (hide) {
     await hideCmWindow(isStartup: true);
   } else {
     await showCmWindow(isStartup: true);
@@ -305,6 +308,30 @@ void runConnectionManagerScreen() async {
 }
 
 bool _isCmReadyToShow = false;
+
+Future<void> _setupMacConnectionManager() async {
+  final options = getHiddenTitleBarWindowOptions(
+      size: kConnectionManagerWindowSizeClosedChat, alwaysOnTop: true);
+  await windowManager.waitUntilReadyToShow(options, null);
+  bind.mainHideDock();
+  await windowManager.setPreventClose(true);
+  await windowManager.setSizeAlignment(
+      kConnectionManagerWindowSizeClosedChat, Alignment.topRight);
+  await windowManager.setOpacity(1);
+
+  // Drive the menu bar from session changes. The periodic visibility check
+  // must never close details the local user opened or steal focus again.
+  final model = gFFI.serverModel;
+  void syncStatus() {
+    final live = model.clients.where((client) => !client.disconnected);
+    final active = live.where((client) => client.authorized).length;
+    final pending = live.length - active;
+    RdPlatformChannel.instance.updateConnectionStatus(active, pending);
+  }
+
+  model.addListener(syncStatus);
+  syncStatus();
+}
 
 showCmWindow({bool isStartup = false}) async {
   if (isStartup) {

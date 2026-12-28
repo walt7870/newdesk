@@ -36,6 +36,54 @@ class RelativeMouseState {
 }
 
 class MainFlutterWindow: NSWindow {
+    private var connectionItem: NSStatusItem?
+    private var pendingRequests = 0
+
+    private func updateConnectionStatus(active: Int, pending: Int) {
+        let wasPending = pendingRequests > 0
+        pendingRequests = pending
+        if active + pending == 0 {
+            if let item = connectionItem {
+                NSStatusBar.system.removeStatusItem(item)
+                connectionItem = nil
+            }
+            orderOut(nil)
+            return
+        }
+
+        if connectionItem == nil {
+            let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            item.button?.image = NSImage(systemSymbolName: "rectangle.on.rectangle",
+                                         accessibilityDescription: "NewDesk")
+            item.button?.imagePosition = .imageLeading
+            item.button?.target = self
+            item.button?.action = #selector(toggleConnectionDetails)
+            connectionItem = item
+        }
+        let status = active > 1 ? "远程中 · \(active)" : "远程中"
+        connectionItem?.button?.title = pending > 0 ? " 待确认" : " " + status
+        connectionItem?.button?.toolTip = "NewDesk · 管理连接与权限"
+        if pending > 0 && !wasPending {
+            showConnectionDetails()
+        } else if pending == 0 && wasPending {
+            orderOut(nil)
+        }
+    }
+
+    @objc private func toggleConnectionDetails() {
+        if isVisible && !isMiniaturized {
+            orderOut(nil)
+        } else {
+            showConnectionDetails()
+        }
+    }
+
+    private func showConnectionDetails() {
+        if isMiniaturized { deminiaturize(nil) }
+        NSApp.activate(ignoringOtherApps: true)
+        makeKeyAndOrderFront(nil)
+    }
+
     private static let fullscreenWorkAreaSizes = NSMapTable<NSWindow, NSValue>(
         keyOptions: [.weakMemory, .objectPointerPersonality],
         valueOptions: .strongMemory
@@ -203,6 +251,14 @@ class MainFlutterWindow: NSWindow {
         channel.setMethodCallHandler({
             (call, result) -> Void in
                 switch call.method {
+                case "updateConnectionStatus":
+                    guard let args = call.arguments as? [String: Int],
+                          let active = args["active"], let pending = args["pending"] else {
+                        result(FlutterError(code: "invalid_status", message: nil, details: nil))
+                        return
+                    }
+                    self.updateConnectionStatus(active: active, pending: pending)
+                    result(nil)
                 case "setWindowTheme":
                     let arg = call.arguments as! [String: Any]
                     let themeName = arg["themeName"] as? String

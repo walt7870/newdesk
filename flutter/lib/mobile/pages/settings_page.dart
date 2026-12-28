@@ -15,6 +15,7 @@ import '../../common/widgets/dialog.dart';
 import '../../common/widgets/login.dart';
 import '../../consts.dart';
 import '../../models/model.dart';
+import '../../models/nd_update_model.dart';
 import '../../models/platform_model.dart';
 import '../widgets/deploy_dialog.dart';
 import '../../models/shortcut_model.dart';
@@ -1028,6 +1029,31 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         _ndGroup(
           title: Text(translate("About")),
           tiles: [
+            if (isAndroid)
+              SettingsTile(
+                leading: const Icon(Icons.system_update_rounded),
+                title: Obx(() => Text(NdUpdate.latestBuild.value > 0
+                    ? '更新到 ${NdUpdate.latestLabel}'
+                    : '检查更新')),
+                value: Obx(() {
+                  if (NdUpdate.latestBuild.value > 0) {
+                    return Text(switch (NdUpdate.phase.value) {
+                      NdUpdatePhase.preparing => '正在准备下载…',
+                      NdUpdatePhase.failed => '下载失败，点击重试',
+                      _ => '立即更新',
+                    });
+                  }
+                  return Text(switch (NdUpdate.checkPhase.value) {
+                    NdCheckPhase.idle => ndDisplayVersion,
+                    NdCheckPhase.checking => '正在检查…',
+                    NdCheckPhase.checked => '已是最新版',
+                    NdCheckPhase.failed => '检查失败，点击重试',
+                  });
+                }),
+                onPressed: (_) => NdUpdate.latestBuild.value > 0
+                    ? NdUpdate.apply()
+                    : NdUpdate.check(),
+              ),
             SettingsTile(
                 onPressed: (context) async {
                   await launchUrl(Uri.parse(url));
@@ -1162,7 +1188,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
 SettingsThemeData _ndSettingsTheme(BuildContext context) {
   final cs = Theme.of(context).colorScheme;
   return SettingsThemeData(
-    settingsListBackground: cs.surface,
+    settingsListBackground: Theme.of(context).scaffoldBackgroundColor,
     settingsSectionBackground: Colors.transparent,
     titleTextColor: cs.primary,
     settingsTileTextColor: cs.onSurface,
@@ -1200,6 +1226,7 @@ Widget _ndGroupBody(
               ),
             ),
           Card.filled(
+            color: theme.colorScheme.surface,
             margin: EdgeInsets.zero,
             clipBehavior: Clip.antiAlias,
             shape:

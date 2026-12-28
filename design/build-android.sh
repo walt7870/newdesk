@@ -19,8 +19,9 @@ ROOT=$(pwd)
 source design/env.sh
 # env.sh 是给 macOS 编译用的，安卓交叉编译不需要部署目标
 unset MACOSX_DEPLOYMENT_TARGET
-# 本机没有系统 JDK，用 vfox 的 JDK（Gradle 8.11 / AGP 8.10 需要 17+）
-export JAVA_HOME="${JAVA_HOME:-$(cd "$HOME/.vfox/sdks/java" && pwd -P)}"
+# Gradle 8.11 / AGP 8.10 需要 JDK 17+。
+JAVA_HOME="${JAVA_HOME:-$(mise where java)}"
+export JAVA_HOME
 export PATH="$JAVA_HOME/bin:$PATH"
 
 export ANDROID_HOME="${ANDROID_HOME:-$HOME/Library/Android/sdk}"

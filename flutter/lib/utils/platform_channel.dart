@@ -37,6 +37,11 @@ class RdPlatformChannel {
         .invokeMethod("setWindowTheme", {"themeName": theme.name});
   }
 
+  Future<void> updateConnectionStatus(int active, int pending) {
+    return _hostMethodChannel.invokeMethod(
+        'updateConnectionStatus', {'active': active, 'pending': pending});
+  }
+
   /// Terminate .app manually.
   Future<void> terminate() {
     assert(isMacOS);

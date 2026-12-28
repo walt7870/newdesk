@@ -1610,6 +1610,40 @@ pub fn reset_input_ondisconn() {
     QUEUE.exec_async(reset_input);
 }
 
+#[cfg(target_os = "macos")]
+fn mac_tab_modifiers(pressed: &HashMap<KeysDown, Instant>) -> Option<Vec<Key>> {
+    let held = |code| pressed.contains_key(&KeysDown::RdevKey(RawKey::MacVirtualKeycode(code)));
+    if !held(rdev::kVK_Command) && !held(rdev::kVK_RightCommand) {
+        return None;
+    }
+    let mut modifiers = vec![Key::Meta];
+    if held(rdev::kVK_Shift) || held(rdev::kVK_RightShift) {
+        modifiers.push(Key::Shift);
+    }
+    if held(rdev::kVK_Control) || held(rdev::kVK_RightControl) {
+        modifiers.push(Key::Control);
+    }
+    if held(rdev::kVK_Option) || held(rdev::kVK_RightOption) {
+        modifiers.push(Key::Alt);
+    }
+    Some(modifiers)
+}
+
+#[cfg(all(target_os = "macos", test))]
+#[test]
+fn mac_app_switch_from_raw_positions() {
+    let raw = |code| KeysDown::RdevKey(RawKey::MacVirtualKeycode(code));
+    let mut held = HashMap::new();
+    held.insert(raw(rdev::kVK_Shift), Instant::now());
+    assert!(mac_tab_modifiers(&held).is_none());
+    held.insert(raw(rdev::kVK_RightCommand), Instant::now());
+    assert_eq!(mac_tab_modifiers(&held), Some(vec![Key::Meta, Key::Shift]));
+    held.remove(&raw(rdev::kVK_Shift));
+    assert_eq!(mac_tab_modifiers(&held), Some(vec![Key::Meta]));
+    held.clear();
+    assert!(mac_tab_modifiers(&held).is_none());
+}
+
 fn sim_rdev_rawkey_position(code: KeyCode, keydown: bool) {
     #[cfg(target_os = "windows")]
     let rawkey = RawKey::ScanCode(code);
@@ -1623,6 +1657,29 @@ fn sim_rdev_rawkey_position(code: KeyCode, keydown: bool) {
 
     // map mode(1): Send keycode according to the peer platform.
     record_pressed_key(KeysDown::RdevKey(rawkey), keydown);
+
+    #[cfg(target_os = "macos")]
+    if code == rdev::kVK_Tab {
+        // Older controllers send bare key positions. Reconstruct the app
+        // switcher's flags from the remote keys, even after local mouse motion.
+        let modifiers = mac_tab_modifiers(&KEYS_DOWN.lock().unwrap());
+        if let Some(modifiers) = modifiers {
+            let mut en = ENIGO.lock().unwrap();
+            en.set_ignore_flags(false);
+            en.reset_flag();
+            for key in modifiers {
+                en.add_flag(&key);
+            }
+            if keydown {
+                en.key_down(Key::Tab).ok();
+            } else {
+                en.key_up(Key::Tab);
+            }
+            en.reset_flag();
+            en.set_ignore_flags(enigo_ignore_flags());
+            return;
+        }
+    }
 
     let event_type = if keydown {
         EventType::KeyPress(RdevKey::RawKey(rawkey))

@@ -240,8 +240,14 @@ class MainActivity : FlutterActivity() {
             }
             return
         }
-        if (requestCode == REQ_INVOKE_PERMISSION_ACTIVITY_MEDIA_PROJECTION && resultCode == RES_FAILED) {
-            flutterMethodChannel?.invokeMethod("on_media_projection_canceled", null)
+        if (requestCode == REQ_INVOKE_PERMISSION_ACTIVITY_MEDIA_PROJECTION) {
+            if (resultCode == android.app.Activity.RESULT_OK) {
+                if (mainService == null) {
+                    bindService(Intent(this, MainService::class.java), serviceConnection, Context.BIND_AUTO_CREATE)
+                }
+            } else {
+                flutterMethodChannel?.invokeMethod("on_media_projection_canceled", null)
+            }
         }
     }
 
@@ -291,9 +297,7 @@ class MainActivity : FlutterActivity() {
             // make sure result will be invoked, otherwise flutter will await forever
             when (call.method) {
                 "init_service" -> {
-                    Intent(activity, MainService::class.java).also {
-                        bindService(it, serviceConnection, Context.BIND_AUTO_CREATE)
-                    }
+                    // Binding with AUTO_CREATE starts the host, so wait for consent.
                     if (MainService.isReady) {
                         result.success(false)
                         return@setMethodCallHandler
@@ -1025,7 +1029,7 @@ class MainActivity : FlutterActivity() {
     override fun onStop() {
         super.onStop()
         val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
-        if (!disableFloatingWindow && MainService.isReady) {
+        if (!disableFloatingWindow && MainService.isReady && android.provider.Settings.canDrawOverlays(this)) {
             startService(Intent(this, FloatingWindowService::class.java))
         }
     }

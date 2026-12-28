@@ -24,11 +24,15 @@ const Duration _kCheckInterval = Duration(hours: 6);
 
 enum NdUpdatePhase { idle, preparing, running, failed }
 
+enum NdCheckPhase { idle, checking, checked, failed }
+
 class NdUpdate {
   NdUpdate._();
 
   /// 服务器上更新的构建号；0 表示没有新版本（或还没查到）。
   static final latestBuild = 0.obs;
+  static final checkPhase = NdCheckPhase.idle.obs;
+  static DateTime? _lastCheck;
   static final phase = NdUpdatePhase.idle.obs;
   static final error = ''.obs;
   static Timer? _timer;
@@ -46,23 +50,41 @@ class NdUpdate {
 
   static void start() {
     if (_timer != null || platform.isEmpty) return;
-    // 稍等启动完成（ndBuildNumber 在 initEnv 里才读出来）
-    Timer(const Duration(seconds: 5), check);
+    Timer(const Duration(seconds: 5), checkIfDue);
     _timer = Timer.periodic(_kCheckInterval, (_) => check());
   }
 
+  static void checkIfDue() {
+    final last = _lastCheck;
+    final interval = checkPhase.value == NdCheckPhase.failed
+        ? const Duration(seconds: 15)
+        : const Duration(minutes: 5);
+    if (last == null || DateTime.now().difference(last) >= interval) {
+      unawaited(check());
+    }
+  }
+
   static Future<void> check() async {
+    if (platform.isEmpty || checkPhase.value == NdCheckPhase.checking) return;
     final cur = currentBuild;
-    if (cur <= 0 || platform.isEmpty) return;
+    if (cur <= 0) {
+      checkPhase.value = NdCheckPhase.failed;
+      return;
+    }
+    checkPhase.value = NdCheckPhase.checking;
+    _lastCheck = DateTime.now();
     try {
       final api = await bind.mainGetApiServer();
-      if (api.isEmpty) return;
+      if (api.isEmpty) throw StateError('Missing update server');
       final r = await http
           .get(Uri.parse('$api/api/client-update?platform=$platform'));
-      if (r.statusCode != 200) return;
+      if (r.statusCode != 200) throw HttpException('HTTP ${r.statusCode}');
       final b = jsonDecode(r.body)['build'];
-      latestBuild.value = (b is int && b > cur) ? b : 0;
+      if (b is! int || b <= 0) throw const FormatException('Invalid build');
+      latestBuild.value = b > cur ? b : 0;
+      checkPhase.value = NdCheckPhase.checked;
     } catch (e) {
+      checkPhase.value = NdCheckPhase.failed;
       debugPrint('NewDesk update check failed: $e');
     }
   }

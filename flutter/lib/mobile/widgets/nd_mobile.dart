@@ -21,13 +21,69 @@ ThemeData _buildNdMobileTheme(ThemeData base) {
     // 浅色下主色直接用品牌色（白底对比度约 4.9:1）；深色用种子生成的浅蓝，保证对比度。
     scheme = scheme.copyWith(primary: MyTheme.accent, onPrimary: Colors.white);
   }
+  final canvas = dark ? const Color(0xff111419) : const Color(0xfff5f6f8);
+  final surface = dark ? const Color(0xff1e222a) : Colors.white;
+  scheme = scheme.copyWith(
+    surface: surface,
+    surfaceContainerLow: surface,
+    surfaceContainerHighest:
+        dark ? const Color(0xff2a303b) : const Color(0xffedf1f7),
+    onSurface: dark ? const Color(0xfff5f7fa) : const Color(0xff1b2129),
+    onSurfaceVariant: dark ? const Color(0xffb4bdcb) : const Color(0xff606c7d),
+    primaryContainer: dark ? const Color(0xff173664) : const Color(0xffeaf2ff),
+    onPrimaryContainer:
+        dark ? const Color(0xff93bdff) : const Color(0xff125ccb),
+    outlineVariant: dark ? const Color(0xff373e49) : const Color(0xffe5e8ec),
+  );
+  final buttonShape =
+      RoundedRectangleBorder(borderRadius: BorderRadius.circular(13));
   return ThemeData(
     useMaterial3: true,
     colorScheme: scheme,
+    scaffoldBackgroundColor: canvas,
     visualDensity: VisualDensity.standard,
-    // 现有移动端组件会取这些扩展（颜色、标签栏），必须带上。
     extensions: base.extensions.values,
-    appBarTheme: const AppBarTheme(centerTitle: false),
+    appBarTheme: AppBarTheme(
+      backgroundColor: canvas,
+      surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: 0,
+      centerTitle: false,
+      titleTextStyle: TextStyle(
+          color: scheme.onSurface, fontSize: 22, fontWeight: FontWeight.w700),
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      height: 68,
+      elevation: 0,
+      backgroundColor: surface,
+      indicatorColor: Colors.transparent,
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+          size: 24,
+          color: states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.onSurfaceVariant)),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w500,
+          color: states.contains(WidgetState.selected)
+              ? scheme.primary
+              : scheme.onSurfaceVariant)),
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+            shape: buttonShape,
+            minimumSize: const Size(64, 50),
+            textStyle:
+                const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+            shape: buttonShape, minimumSize: const Size(64, 48))),
+    listTileTheme: ListTileThemeData(
+        iconColor: scheme.onSurfaceVariant,
+        horizontalTitleGap: 12,
+        titleTextStyle: TextStyle(
+            color: scheme.onSurface, fontWeight: FontWeight.w500, fontSize: 16),
+        subtitleTextStyle: TextStyle(
+            color: scheme.onSurfaceVariant, fontSize: 13, height: 1.45)),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),
   );
 }
@@ -181,5 +237,103 @@ class NdStateView extends StatelessWidget {
         ],
       ),
     );
+  }
+}
+
+/// Paired displays in the signed-out and screen-sharing views.
+class NdDeviceArt extends StatelessWidget {
+  final bool sharing;
+  const NdDeviceArt({super.key, this.sharing = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    Widget display(bool phone) {
+      return Container(
+        width: phone ? 47 : 132,
+        height: phone ? 84 : 86,
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(phone ? 11 : 9),
+            color: const Color(0xff243556),
+            boxShadow: const [
+              BoxShadow(
+                  color: Color(0x27214693),
+                  offset: Offset(0, 6),
+                  blurRadius: 13)
+            ]),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(phone ? 7 : 5),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+                gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: phone
+                        ? const [Color(0xff70ddff), Color(0xff2460e6)]
+                        : const [
+                            Color(0xff102d77),
+                            Color(0xff0863f8),
+                            Color(0xff68cfff)
+                          ])),
+            child: Stack(alignment: Alignment.center, children: [
+              Positioned(
+                  left: phone ? 10 : 38,
+                  top: phone ? 28 : 24,
+                  child: Transform.rotate(
+                      angle: -.45,
+                      child: Container(
+                          width: 130,
+                          height: 100,
+                          decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: .16),
+                              borderRadius: BorderRadius.circular(34))))),
+              if (phone)
+                const Positioned(
+                    top: 3,
+                    child: Icon(Icons.horizontal_rule_rounded,
+                        size: 13, color: Color(0xff243556))),
+              if (phone == sharing)
+                Icon(
+                    sharing
+                        ? Icons.screen_share_outlined
+                        : Icons.swap_horiz_rounded,
+                    size: phone ? 23 : 38,
+                    color: Colors.white),
+            ]),
+          ),
+        ),
+      );
+    }
+
+    return ExcludeSemantics(
+        child: Center(
+            child: SizedBox(
+      width: 218,
+      height: 142,
+      child: Stack(alignment: Alignment.center, children: [
+        Container(
+            width: 210,
+            height: 125,
+            decoration: BoxDecoration(
+                shape: BoxShape.circle, color: cs.primaryContainer)),
+        Positioned(
+            bottom: 14,
+            left: 70,
+            child: Container(
+                width: 38, height: 22, color: const Color(0xff93a4bb))),
+        Positioned(
+            bottom: 12,
+            left: 56,
+            child: Container(
+                width: 66,
+                height: 5,
+                decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    color: const Color(0xffc1cedd)))),
+        Positioned(left: 23, bottom: 30, child: display(false)),
+        Positioned(right: 25, bottom: 10, child: display(true)),
+      ]),
+    )));
   }
 }
