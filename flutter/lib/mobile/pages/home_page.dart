@@ -93,29 +93,86 @@ class HomePageState extends State<HomePage> {
               title: appTitle(),
               actions: _pages.elementAt(_selectedIndex).appBarActions,
             ),
-            // M3 navigation bar. ChatModel and ServerPage read the selected
-            // index / switch tabs through navigationBarKey.
-            bottomNavigationBar: NavigationBar(
-              key: navigationBarKey,
-              destinations: _pages
-                  .map((page) => NavigationDestination(
-                      icon: page.icon,
-                      label: page is ConnectionPage
-                          ? '设备'
-                          : page is ServerPage
-                              ? '共享'
-                              : page is ChatPage
-                                  ? '消息'
-                                  : page is SettingsPage
-                                      ? '设置'
-                                      : page.title))
-                  .toList(),
-              selectedIndex: _selectedIndex,
-              onDestinationSelected: _onTabSelected,
-            ),
+            bottomNavigationBar: Builder(builder: _buildNavigation),
             body: _pages.elementAt(_selectedIndex),
           ),
         ));
+  }
+
+  Widget _buildNavigation(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final destinations = <NavigationDestination>[];
+    for (final page in _pages) {
+      if (page is ChatPage) {
+        destinations.add(NavigationDestination(
+          icon: unreadTopRightBuilder(gFFI.chatModel.mobileUnreadSum,
+              icon: const Icon(Icons.chat_bubble_outline_rounded)),
+          selectedIcon: unreadTopRightBuilder(gFFI.chatModel.mobileUnreadSum,
+              icon: const Icon(Icons.chat_bubble_rounded)),
+          label: '消息',
+        ));
+      } else if (page is ServerPage) {
+        destinations.add(const NavigationDestination(
+          icon: Icon(Icons.screen_share_outlined),
+          selectedIcon: Icon(Icons.screen_share_rounded),
+          label: '共享',
+        ));
+      } else if (page is SettingsPage) {
+        destinations.add(const NavigationDestination(
+          icon: Icon(Icons.tune_rounded),
+          label: '设置',
+        ));
+      } else {
+        destinations.add(const NavigationDestination(
+          icon: Icon(Icons.desktop_windows_outlined),
+          selectedIcon: Icon(Icons.desktop_mac_rounded),
+          label: '设备',
+        ));
+      }
+    }
+    if (destinations.length < 2) return const SizedBox.shrink();
+    return SafeArea(
+      top: false,
+      minimum: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+      child: Material(
+        color: cs.surface,
+        shadowColor: const Color(0x38213860),
+        elevation: 8,
+        borderRadius: BorderRadius.circular(32),
+        clipBehavior: Clip.antiAlias,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 5),
+          child: Stack(children: [
+            Positioned.fill(
+              top: 5,
+              bottom: 5,
+              child: AnimatedAlign(
+                alignment: AlignmentDirectional(
+                    2 * _selectedIndex / (destinations.length - 1) - 1, 0),
+                duration: const Duration(milliseconds: 200),
+                curve: Curves.easeOutCubic,
+                child: FractionallySizedBox(
+                  widthFactor: 1 / destinations.length,
+                  heightFactor: 1,
+                  child: DecoratedBox(
+                    decoration: ShapeDecoration(
+                        shape: const StadiumBorder(),
+                        color: cs.primaryContainer),
+                  ),
+                ),
+              ),
+            ),
+            // Chat and sharing use this key to read and select the active tab.
+            NavigationBar(
+              key: navigationBarKey,
+              destinations: destinations,
+              selectedIndex: _selectedIndex,
+              onDestinationSelected: _onTabSelected,
+            ),
+          ]),
+        ),
+      ),
+    );
   }
 
   /// Switch to the connection page's "我的设备" list and start unified

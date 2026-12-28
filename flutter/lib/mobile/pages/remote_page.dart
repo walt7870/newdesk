@@ -137,8 +137,10 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
     );
     WidgetsBinding.instance.addPostFrameCallback((_) {
       SystemChrome.setEnabledSystemUIMode(SystemUiMode.manual, overlays: []);
-      gFFI.dialogManager
-          .showLoading(translate('Connecting...'), onCancel: closeConnection);
+      if (!isMobile) {
+        gFFI.dialogManager
+            .showLoading(translate('Connecting...'), onCancel: closeConnection);
+      }
     });
     WakelockManager.enable(_uniqueKey);
     _physicalFocusNode.requestFocus();
@@ -287,8 +289,39 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
         /// the Overlay key will be set with _blockableOverlayState in BlockableOverlay
         /// see override build() in [BlockableOverlay]
         state: _blockableOverlayState,
-        underlying: Container(
+        underlying: ColoredBox(
           color: bgColor,
+          child: isMobile
+              ? SafeArea(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(mainAxisSize: MainAxisSize.min, children: [
+                        const SizedBox.square(
+                          dimension: 26,
+                          child: CircularProgressIndicator(
+                            color: Colors.white70,
+                            strokeWidth: 2,
+                          ),
+                        ),
+                        const SizedBox(height: 16),
+                        Obx(() => Text(
+                              gFFI.ffiModel.pi.isSet.value
+                                  ? '正在加载远程桌面…'
+                                  : '正在连接…',
+                              style: const TextStyle(
+                                  color: Colors.white, fontSize: 14),
+                            )),
+                        const SizedBox(height: 8),
+                        TextButton(
+                          onPressed: closeConnection,
+                          child: const Text('取消',
+                              style: TextStyle(color: Colors.white70)),
+                        ),
+                      ]),
+                    ),
+                  ),
+                )
+              : null,
         ),
       );
 
@@ -493,7 +526,9 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Widget _bottomWidget() => _showGestureHelp
       ? getGestureHelp()
-      : (_showBar && gFFI.ffiModel.pi.displays.isNotEmpty
+      : (_showBar &&
+              !gFFI.ffiModel.waitForFirstImage.value &&
+              gFFI.ffiModel.pi.displays.isNotEmpty
           ? getBottomAppBar()
           : Offstage());
 
@@ -583,7 +618,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
                                               child: getBodyForMobile(),
                                               ffi: gFFI,
                                             )),
-                                  lockBanner: NdLockedBanner(ffi: gFFI, top: 12),
+                                  lockBanner:
+                                      NdLockedBanner(ffi: gFFI, top: 12),
                                 ),
                               );
                             }),
@@ -597,7 +633,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
   }
 
   bool _handleLocalKeyEvent(KeyEvent event) => handleMobileLocalKeyEvent(event,
-      remoteFocused: _physicalFocusNode.hasPrimaryFocus, inputModel: inputModel);
+      remoteFocused: _physicalFocusNode.hasPrimaryFocus,
+      inputModel: inputModel);
 
   Widget getRawPointerAndKeyBody(Widget child) {
     final ffiModel = Provider.of<FfiModel>(context);
@@ -633,7 +670,8 @@ class _RemotePageState extends State<RemotePage> with WidgetsBindingObserver {
 
   Future<void> _ndSetLandscape(bool on, {bool remember = true}) async {
     if (remember) {
-      await bind.mainSetLocalOption(key: _kNdAutoLandscape, value: on ? 'Y' : 'N');
+      await bind.mainSetLocalOption(
+          key: _kNdAutoLandscape, value: on ? 'Y' : 'N');
     }
     await SystemChrome.setPreferredOrientations(on
         ? [DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]

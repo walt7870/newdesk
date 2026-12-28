@@ -441,50 +441,40 @@ class _ConnectionPageState extends State<ConnectionPage> {
 
   Widget _buildListSwitcher() {
     final cs = Theme.of(context).colorScheme;
-    Widget tab(_NdList list, String title) {
-      final selected = _list == list;
-      return Semantics(
-          selected: selected,
-          button: true,
-          child: InkWell(
-            borderRadius: BorderRadius.circular(10),
-            onTap: () {
-              setState(() => _list = list);
-              if (list == _NdList.favorites) {
-                bind.mainLoadFavPeers();
-                _reloadFavIds();
-              } else if (list == _NdList.recent) {
-                bind.mainLoadRecentPeers();
-              }
-            },
-            child: Padding(
-                padding: const EdgeInsets.fromLTRB(12, 12, 12, 6),
-                child: Column(children: [
-                  Text(title,
-                      style: TextStyle(
-                          fontSize: 16,
-                          fontWeight:
-                              selected ? FontWeight.w700 : FontWeight.w500,
-                          color:
-                              selected ? cs.onSurface : cs.onSurfaceVariant)),
-                  const SizedBox(height: 8),
-                  Container(
-                      width: 20,
-                      height: 3,
-                      decoration: BoxDecoration(
-                          borderRadius: BorderRadius.circular(2),
-                          color: selected ? cs.primary : Colors.transparent)),
-                ])),
-          ));
-    }
-
     return Padding(
-        padding: const EdgeInsets.fromLTRB(8, 7, 8, 0),
-        child: Wrap(children: [
-          if (_showDevices) tab(_NdList.devices, '我的设备'),
-          tab(_NdList.recent, '最近连接'),
-          tab(_NdList.favorites, '收藏'),
-        ]));
+      padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+      child: SegmentedButton<_NdList>(
+        showSelectedIcon: false,
+        expandedInsets: EdgeInsets.zero,
+        style: SegmentedButton.styleFrom(
+          backgroundColor: cs.surfaceContainerHighest,
+          foregroundColor: cs.onSurfaceVariant,
+          selectedForegroundColor: cs.onPrimaryContainer,
+          selectedBackgroundColor: cs.surface,
+          textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 10),
+          side: BorderSide.none,
+          shape:
+              RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        ),
+        segments: [
+          if (_showDevices)
+            const ButtonSegment(value: _NdList.devices, label: Text('我的设备')),
+          const ButtonSegment(value: _NdList.recent, label: Text('最近连接')),
+          const ButtonSegment(value: _NdList.favorites, label: Text('收藏')),
+        ],
+        selected: {_list},
+        onSelectionChanged: (selection) {
+          setState(() => _list = selection.single);
+          if (_list == _NdList.favorites) {
+            bind.mainLoadFavPeers();
+            _reloadFavIds();
+          } else if (_list == _NdList.recent) {
+            bind.mainLoadRecentPeers();
+          }
+        },
+      ),
+    );
   }
 
   List<Widget> _buildListSlivers(List<Peer> peers) {
@@ -565,7 +555,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
             box(const NdStateView(
                 icon: Icons.star_outline_rounded,
                 title: '还没有收藏的设备',
-                text: '点设备右侧的 ⋮，选「添加到收藏」。')),
+                text: '点设备右侧的 ⋯，选「添加到收藏」。')),
           ];
         }
         return [box(const NdSectionHeader('收藏的设备')), _peerList(peers)];
@@ -605,10 +595,15 @@ class _ConnectionPageState extends State<ConnectionPage> {
     final avatar = Stack(
       clipBehavior: Clip.none,
       children: [
-        CircleAvatar(
-          radius: 20,
-          backgroundColor:
-              online || isSelf ? cs.primaryContainer : cs.surfaceContainerHigh,
+        Container(
+          width: 44,
+          height: 44,
+          decoration: BoxDecoration(
+            color: online || isSelf
+                ? cs.primaryContainer
+                : cs.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(14),
+          ),
           child: Icon(ndMobilePlatformIcon(peer.platform),
               size: 22,
               color: online || isSelf
@@ -636,7 +631,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
         margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
         clipBehavior: Clip.antiAlias,
         child: ListTile(
-          minVerticalPadding: 16,
+          minVerticalPadding: 11,
           contentPadding: const EdgeInsetsDirectional.only(start: 16, end: 4),
           leading: avatar,
           title: Text(ndMobilePeerName(peer),
@@ -644,13 +639,13 @@ class _ConnectionPageState extends State<ConnectionPage> {
           subtitle: Text(_peerSubtitle(peer),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
+              style: theme.textTheme.bodySmall?.copyWith(
                   color: online && !isSelf
                       ? ndOnlineColor(true)
                       : cs.onSurfaceVariant)),
           trailing: IconButton(
             tooltip: '更多操作',
-            icon: const Icon(Icons.more_vert_rounded),
+            icon: const Icon(Icons.more_horiz_rounded),
             onPressed: () => _showPeerActions(peer),
           ),
           onTap:
@@ -682,15 +677,12 @@ class _ConnectionPageState extends State<ConnectionPage> {
       title = '没有登录成功';
       text = _login.error;
     } else {
-      title = '连接我的设备';
-      text = '登录后，轻点同一账号下的电脑即可连接。';
+      title = '随时连接你的电脑';
+      text = '登录后，即可直接连接同一账号下的设备。';
     }
-    return Card.filled(
-      color: cs.surface,
-      margin: const EdgeInsets.fromLTRB(16, 10, 16, 0),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    return Center(
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 22, 22, 24),
+        padding: const EdgeInsets.fromLTRB(24, 36, 24, 24),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
@@ -701,7 +693,8 @@ class _ConnectionPageState extends State<ConnectionPage> {
             const SizedBox(height: 16),
             Text(title,
                 textAlign: TextAlign.center,
-                style: theme.textTheme.titleLarge?.copyWith(
+                style: theme.textTheme.titleMedium?.copyWith(
+                    fontSize: 18,
                     fontWeight: FontWeight.w700,
                     color: failed ? cs.error : cs.onSurface)),
             const SizedBox(height: 8),
@@ -715,9 +708,18 @@ class _ConnectionPageState extends State<ConnectionPage> {
             ],
             const SizedBox(height: 24),
             if (!busy)
-              FilledButton(
+              Center(
+                child: FilledButton(
+                  style: FilledButton.styleFrom(
+                    minimumSize: const Size(184, 46),
+                    shape: const StadiumBorder(),
+                    textStyle: const TextStyle(
+                        fontSize: 15, fontWeight: FontWeight.w600),
+                  ),
                   onPressed: _login.start,
-                  child: Text(failed ? '重新登录' : '登录 NewDesk')),
+                  child: Text(failed ? '重新登录' : '登录 NewDesk'),
+                ),
+              ),
             Wrap(
               alignment: WrapAlignment.center,
               spacing: 8,
@@ -755,14 +757,14 @@ class _ConnectionPageState extends State<ConnectionPage> {
         color: m3 ? cs.surface : theme.cardColor,
         borderRadius: BorderRadius.all(Radius.circular(m3 ? 16 : 13)),
         child: SizedBox(
-          height: m3 ? 62 : 68,
+          height: m3 ? 56 : 68,
           child: Row(
             children: <Widget>[
               if (m3)
                 Padding(
                     padding: const EdgeInsets.only(left: 18),
-                    child: Icon(Icons.desktop_windows_outlined,
-                        color: cs.onSurfaceVariant, size: 21)),
+                    child:
+                        Icon(Icons.tag_rounded, color: cs.primary, size: 21)),
               Expanded(
                 child: Container(
                   padding: EdgeInsets.only(left: m3 ? 12 : 16, right: 8),
@@ -836,7 +838,7 @@ class _ConnectionPageState extends State<ConnectionPage> {
                           _idController.id = text;
                         },
                         style: m3
-                            ? theme.textTheme.titleLarge?.copyWith(
+                            ? theme.textTheme.titleMedium?.copyWith(
                                 fontWeight: FontWeight.w600, letterSpacing: 0.5)
                             : const TextStyle(
                                 fontFamily: 'WorkSans',
@@ -845,10 +847,10 @@ class _ConnectionPageState extends State<ConnectionPage> {
                                 color: MyTheme.idColor,
                               ),
                         decoration: InputDecoration(
-                          hintText: m3 ? '输入设备 ID' : null,
+                          hintText: m3 ? '输入远程设备 ID' : null,
                           labelText: m3 ? null : translate('Remote ID'),
                           hintStyle: m3
-                              ? theme.textTheme.bodyLarge
+                              ? theme.textTheme.bodyMedium
                                   ?.copyWith(color: cs.onSurfaceVariant)
                               : null,
                           border: InputBorder.none,
@@ -952,12 +954,18 @@ class _ConnectionPageState extends State<ConnectionPage> {
                   )),
               if (m3)
                 Obx(() => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: IconButton.filled(
-                        tooltip: '连接',
-                        iconSize: 24,
+                      padding: const EdgeInsets.only(right: 7),
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size(66, 40),
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          disabledBackgroundColor: cs.primaryContainer,
+                          disabledForegroundColor: cs.onPrimaryContainer,
+                          textStyle: const TextStyle(
+                              fontSize: 14, fontWeight: FontWeight.w600),
+                        ),
                         onPressed: _idEmpty.value ? null : onConnect,
-                        icon: const Icon(Icons.arrow_forward_rounded),
+                        child: const Text('连接'),
                       ),
                     ))
               else

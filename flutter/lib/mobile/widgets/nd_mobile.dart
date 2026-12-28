@@ -21,7 +21,7 @@ ThemeData _buildNdMobileTheme(ThemeData base) {
     // 浅色下主色直接用品牌色（白底对比度约 4.9:1）；深色用种子生成的浅蓝，保证对比度。
     scheme = scheme.copyWith(primary: MyTheme.accent, onPrimary: Colors.white);
   }
-  final canvas = dark ? const Color(0xff111419) : const Color(0xfff5f6f8);
+  final canvas = dark ? const Color(0xff111419) : const Color(0xfff4f6fa);
   final surface = dark ? const Color(0xff1e222a) : Colors.white;
   scheme = scheme.copyWith(
     surface: surface,
@@ -49,21 +49,27 @@ ThemeData _buildNdMobileTheme(ThemeData base) {
       scrolledUnderElevation: 0,
       centerTitle: false,
       titleTextStyle: TextStyle(
-          color: scheme.onSurface, fontSize: 22, fontWeight: FontWeight.w700),
+          color: scheme.onSurface,
+          fontSize: 20,
+          fontWeight: FontWeight.w700,
+          letterSpacing: -0.4),
     ),
     navigationBarTheme: NavigationBarThemeData(
-      height: 68,
+      height: 62,
+      labelPadding: const EdgeInsets.only(bottom: 4),
       elevation: 0,
-      backgroundColor: surface,
+      backgroundColor: Colors.transparent,
       indicatorColor: Colors.transparent,
       iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
-          size: 24,
+          size: 23,
           color: states.contains(WidgetState.selected)
               ? scheme.primary
               : scheme.onSurfaceVariant)),
       labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w500,
+          fontSize: 11,
+          fontWeight: states.contains(WidgetState.selected)
+              ? FontWeight.w600
+              : FontWeight.w500,
           color: states.contains(WidgetState.selected)
               ? scheme.primary
               : scheme.onSurfaceVariant)),
@@ -81,7 +87,7 @@ ThemeData _buildNdMobileTheme(ThemeData base) {
         iconColor: scheme.onSurfaceVariant,
         horizontalTitleGap: 12,
         titleTextStyle: TextStyle(
-            color: scheme.onSurface, fontWeight: FontWeight.w500, fontSize: 16),
+            color: scheme.onSurface, fontWeight: FontWeight.w600, fontSize: 15),
         subtitleTextStyle: TextStyle(
             color: scheme.onSurfaceVariant, fontSize: 13, height: 1.45)),
     snackBarTheme: const SnackBarThemeData(behavior: SnackBarBehavior.floating),

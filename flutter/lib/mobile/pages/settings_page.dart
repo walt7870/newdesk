@@ -903,6 +903,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             ),
           if (!bind.isDisableAccount())
             SettingsTile.switchTile(
+              leading: const Icon(Icons.edit_note_rounded),
               title: Text(translate('note-at-conn-end-tip')),
               initialValue: _allowAskForNoteAtEndOfConnection,
               onToggle: (v) async {
@@ -921,6 +922,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
             ),
           if (!incomingOnly)
             SettingsTile.switchTile(
+              leading: const Icon(Icons.brightness_5_outlined),
               title:
                   Text(translate('keep-awake-during-outgoing-sessions-label')),
               initialValue: _preventSleepWhileConnected,
@@ -1027,7 +1029,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
         if (networkTiles.isNotEmpty)
           _ndGroup(title: Text('网络'), tiles: networkTiles),
         _ndGroup(
-          title: Text(translate("About")),
+          title: const Text('关于'),
           tiles: [
             if (isAndroid)
               SettingsTile(
@@ -1151,7 +1153,7 @@ class _SettingsState extends State<SettingsPage> with WidgetsBindingObserver {
               },
             ),
           ];
-    return _ndGroupBody(title: Text(translate('Account')), tiles: tiles);
+    return _ndGroupBody(title: const Text('账号'), tiles: tiles);
   }
 
   Future<bool> canStartOnBoot() async {
@@ -1212,16 +1214,18 @@ Widget _ndGroupBody(
   return Builder(builder: (context) {
     final theme = Theme.of(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           if (title != null)
             Padding(
-              padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+              padding: const EdgeInsets.fromLTRB(6, 12, 6, 6),
               child: DefaultTextStyle(
-                style: theme.textTheme.titleSmall!
-                    .copyWith(color: theme.colorScheme.primary),
+                style: theme.textTheme.labelMedium!.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
                 child: title,
               ),
             ),
@@ -1231,12 +1235,80 @@ Widget _ndGroupBody(
             clipBehavior: Clip.antiAlias,
             shape:
                 RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-            child: SettingsSection(tiles: tiles),
+            child: Column(children: [
+              for (final tile in tiles) ...[
+                if (tile != tiles.first)
+                  Divider(
+                      height: 1,
+                      thickness: 0.5,
+                      indent: 16,
+                      endIndent: 16,
+                      color: theme.colorScheme.outlineVariant),
+                if (tile is SettingsTile) _MobileSettingRow(tile) else tile,
+              ],
+            ]),
           ),
         ],
       ),
     );
   });
+}
+
+// settings_ui fixes Android titles at 18sp and adds 38dp vertical padding.
+// Use native rows to match the mobile type scale and retain system text scaling.
+class _MobileSettingRow extends StatelessWidget {
+  final SettingsTile tile;
+  const _MobileSettingRow(this.tile);
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final isSwitch = tile.tileType == SettingsTileType.switchTile;
+    final enabled = tile.enabled && (!isSwitch || tile.onToggle != null);
+    final secondary = tile.description ?? tile.value;
+    final color =
+        enabled ? cs.onSurfaceVariant : Theme.of(context).disabledColor;
+    final leading = tile.leading;
+    return ListTile(
+      enabled: enabled,
+      minTileHeight: secondary == null ? 50 : 62,
+      minVerticalPadding: 8,
+      minLeadingWidth: 20,
+      horizontalTitleGap: 12,
+      contentPadding:
+          EdgeInsetsDirectional.only(start: 16, end: isSwitch ? 8 : 14),
+      leading: leading == null
+          ? null
+          : IconTheme(
+              data: IconThemeData(size: 20, color: color),
+              child: leading,
+            ),
+      title: tile.title,
+      titleTextStyle: TextStyle(
+        fontSize: 15,
+        height: 1.35,
+        fontWeight: FontWeight.w500,
+        color: enabled ? cs.onSurface : color,
+      ),
+      subtitle: secondary,
+      subtitleTextStyle: TextStyle(fontSize: 13, height: 1.4, color: color),
+      trailing: isSwitch
+          ? Switch.adaptive(
+              value: tile.initialValue ?? false,
+              activeThumbColor: tile.activeSwitchColor,
+              onChanged: enabled ? tile.onToggle : null,
+            )
+          : tile.trailing ??
+              (tile.onPressed == null
+                  ? null
+                  : const Icon(Icons.chevron_right_rounded, size: 19)),
+      onTap: isSwitch
+          ? () => tile.onToggle?.call(!(tile.initialValue ?? false))
+          : tile.onPressed == null
+              ? null
+              : () => tile.onPressed!(context),
+    );
+  }
 }
 
 void showLanguageSettings(OverlayDialogManager dialogManager) async {
